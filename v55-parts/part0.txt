@@ -90,7 +90,7 @@ table{width:100%;border-collapse:collapse;font-size:12px;min-width:900px}th,td{p
 const API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-api";
 const JRA_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/jra-import";
 const JRA_META_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-race-meta";
-const RESULT_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/jra-result-import-v4";
+const RESULT_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/jra-result-import-v5";
 const NK_FALLBACK_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-netkeiba-fallback";
 const JOCKEY_HISTORY_TEST_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-jockey-history-test-v2";
 const MEMORY_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-memory-v55";
