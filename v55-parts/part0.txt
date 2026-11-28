@@ -129,6 +129,12 @@ async function trackerApi(action,payload={}){
  return j;
 }
 
+function activeTrackerApi(action,payload={}){
+ const host=String(location.hostname||"").toLowerCase();
+ const isProductionHost=host==="keiba-ai-simulator.vercel.app";
+ return (isProductionHost?trackerApi:previewTrackerApi)(action,payload);
+}
+
 const VENUE_CODE={"札幌":"01","函館":"02","福島":"03","新潟":"04","東京":"05","中山":"06","中京":"07","京都":"08","阪神":"09","小倉":"10"};
 function raceIdFromUrl(url){
  let s=String(url||"");
@@ -547,8 +553,8 @@ async function savePredictionSnapshot(mode="AI分析"){
    };
   })
  };
- // 本番の予想記録APIへ保存し、結果照合・集計で共通利用する。
- const res=await trackerApi("save_prediction",payload);
+ // 保存先はホストで分離。検証URLは検証用、本番URLは本番用へ保存する。
+ const res=await activeTrackerApi("save_prediction",payload);
  a[key]={...(a[key]||{}),remote_saved:true,remote_saved_at:new Date().toISOString()};
  auditSave(a);return res;
 }
@@ -609,7 +615,7 @@ function renderMemoryStats(stale=false){
 }
 async function refreshMemoryStats(showError=false){
  try{
-  const fresh=await Promise.race([trackerApi("stats"),new Promise((_,rej)=>setTimeout(()=>rej(new Error("TIMEOUT")),5000))]);
+  const fresh=await Promise.race([previewTrackerApi("stats"),new Promise((_,rej)=>setTimeout(()=>rej(new Error("TIMEOUT")),5000))]);
   memoryStats={...cachedMemoryStats(),...fresh};
   try{localStorage.setItem("keiba_memory_stats_cache_v1",JSON.stringify(memoryStats))}catch{}
   mergedCareerStats();
@@ -1040,7 +1046,7 @@ document.getElementById("resultImport").onclick=async()=>{
     const cancelCount=Number(j.cancelled_count||0);
     let settled=null;
     if(missingRoster.length===cancelCount){
-      try{settled=await trackerApi("settle_prediction",{race_url:document.getElementById("raceUrl").value,race_id:raceIdFromUrl(document.getElementById("raceUrl").value),prediction_key:raceKey(),result_url:url,actual_result:actual,cancelled_horses:missingRoster})}catch(_){ }
+      try{settled=await activeTrackerApi("settle_prediction",{race_url:document.getElementById("raceUrl").value,race_id:raceIdFromUrl(document.getElementById("raceUrl").value),prediction_key:raceKey(),result_url:url,actual_result:actual,cancelled_horses:missingRoster})}catch(_){ }
     }
     await loadMemoryForHorses();await refreshMemoryStats(false);
     const top3=actual.slice(0,3).map(x=>`${x.rank}着 ${x.no}番 ${x.name}`).join("<br>");
