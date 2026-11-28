@@ -554,17 +554,18 @@
     }
 
     async function memoryRows(){
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),8000);
       try{
-        if(typeof memoryApi==='function'){
-          const value=await memoryApi('horse_memory',{names:horses.map(h=>h.name)});
-          return value.rows||[];
-        }
-        const response=await fetch(MEMORY_API_URL,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'horse_memory',names:horses.map(h=>h.name)})});
-        const value=await response.json();
-        return value.rows||[];
+        const response=await fetch(MEMORY_API_URL,{method:'POST',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'horse_memory',names:horses.map(h=>h.name)})});
+        const value=await response.json().catch(()=>({rows:[]}));
+        if(!response.ok)throw new Error(value.error||('HTTP '+response.status));
+        return Array.isArray(value.rows)?value.rows:[];
       }catch(error){
-        console.warn('history memory',error);
+        console.warn('history memory skipped; continue with live history',error);
         return [];
+      }finally{
+        clearTimeout(timer);
       }
     }
 
@@ -1615,6 +1616,7 @@
           const count=document.getElementById('histCount');
           if(count)count.textContent='netkeiba '+ok+'/'+horses.length+'頭・合計'+totalRuns+'走 / JRA照合 '+jraN+'頭';
           let jockeyResult={loaded:0,runs:0,reason:'API未接続'};
+          if(!silent)showStatus('過去5走の取得完了。騎手の全履歴を追加取得中…');
           if(typeof window.__fetchJockeyHistoryForCurrentRace==='function'){
             try{jockeyResult=await window.__fetchJockeyHistoryForCurrentRace()}catch(error){jockeyResult={loaded:0,runs:0,reason:error?.message||String(error)}}
           }
