@@ -6,7 +6,7 @@
   document.documentElement.dataset.coreFixApplied='true';
   const bootCount=document.getElementById('histCount');if(bootCount)bootCount.textContent='騎手相性用全履歴：自動取得処理を準備しました';
 
-  const BULK_API='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/netkeiba-newspaper-v2';
+  const BULK_API='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/netkeiba-newspaper-preview-v1';
   const MEMORY_API_URL='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-memory-v55';
   const isNk=u=>/netkeiba\.com/i.test(String(u||''));
   const clean=v=>String(v??'').trim();
