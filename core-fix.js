@@ -74,11 +74,14 @@
    const names=horses.map(h=>h.name);
    const horse_ids=Object.fromEntries(horses.map(h=>[clean(h.name),clean(h.netkeiba_horse_id||h.horse_id||'')]).filter(([name,id])=>name&&/^\d{10}$/.test(id)));
    let result={rows:[],error:''};
+   const controller=new AbortController();
+   const timer=setTimeout(()=>controller.abort(),45000);
    try{
-    const r=await fetch(JOCKEY_HISTORY_API,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({names,horse_ids,race_url:document.getElementById('raceUrl')?.value||'',race_date:raceMeta?.race_date||''})});
+    const r=await fetch(JOCKEY_HISTORY_API,{method:'POST',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({names,horse_ids,race_url:document.getElementById('raceUrl')?.value||'',race_date:raceMeta?.race_date||''})});
     result=await r.json().catch(()=>({rows:[],error:'騎手相性APIの応答を読めません'}));
     if(!r.ok)throw new Error(result.error||'騎手相性用全履歴の取得エラー');
-   }catch(e){result={rows:[],error:e.message||String(e)}}
+   }catch(e){result={rows:[],error:e?.name==='AbortError'?'騎手全履歴の取得が45秒で時間切れになりました':(e.message||String(e))}}
+   finally{clearTimeout(timer)}
    const byName=new Map((result.rows||[]).map(x=>[clean(x.name||x.horse_name),x]));
    for(const h of horses){
     const row=byName.get(clean(h.name));
