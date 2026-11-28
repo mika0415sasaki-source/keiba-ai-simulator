@@ -615,7 +615,7 @@ function renderMemoryStats(stale=false){
 }
 async function refreshMemoryStats(showError=false){
  try{
-  const fresh=await Promise.race([previewTrackerApi("stats"),new Promise((_,rej)=>setTimeout(()=>rej(new Error("TIMEOUT")),5000))]);
+  const fresh=await Promise.race([activeTrackerApi("stats"),new Promise((_,rej)=>setTimeout(()=>rej(new Error("TIMEOUT")),5000))]);
   memoryStats={...cachedMemoryStats(),...fresh};
   try{localStorage.setItem("keiba_memory_stats_cache_v1",JSON.stringify(memoryStats))}catch{}
   mergedCareerStats();
