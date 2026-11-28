@@ -171,13 +171,9 @@
     if(typeof old!=='function'||old.__baseline20260910V358)return false;
     const fn=function(h){
       const src=horseSource(h);
-      const current=src?.jockey||src?.rider||h?.jockey||h?.rider||'';
-      const j=jockeyKey(current);
-      const allRows=j?jockeyHistoryRows(h):[];
-      const historyNames=allRows.map(r=>r?.jockey||r?.rider||'');
-      const rows=j?allRows.filter(r=>jockeySame(current,r?.jockey||r?.rider||'',historyNames)&&Number.isFinite(+r?.rank)&&+r.rank>0):[];
-      if(rows.length)return rows.map(r=>clamp(105-(+r.rank-1)*8,20,100)).reduce((a,b)=>a+b,0)/rows.length;
-      return null;
+      const fullHistoryScore=window.jockeyFullHistoryComboScore;
+      const value=typeof fullHistoryScore==='function'?Number(fullHistoryScore(src)):65;
+      return Number.isFinite(value)?value:65;
     };
     fn.__baseline20260910V358=true;fn.__original=old;
     try{window.jockeyComboScore=fn;jockeyComboScore=fn}catch(_){}
