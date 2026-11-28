@@ -115,19 +115,15 @@ async function memoryApi(action,payload={}){
  return j;
 }
 
-async function trackerApi(action,payload={}){
- const r=await fetch(TRACKER_API,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...payload})});
- const j=await r.json().catch(()=>({error:"予想記録APIの応答を読めません"}));
- if(!r.ok)throw new Error(j.error||"予想記録通信エラー");
+async function previewTrackerApi(action,payload={}){
+ const url="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-tracker-preview-api";
+ const r=await fetch(url,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...payload})});
+ const j=await r.json().catch(()=>({error:"検証用予想記録APIの応答を読めません"}));
+ if(!r.ok)throw new Error(j.error||"検証用予想記録APIエラー");
  return j;
 }
-
-async function previewTrackerApi(payload){
- const url="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-tracker-preview-api";
- const r=await fetch(url,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save_prediction",...payload})});
- const j=await r.json().catch(()=>({error:"検証用予想保存APIの応答を読めません"}));
- if(!r.ok)throw new Error(j.error||"検証用予想保存エラー");
- return j;
+async function trackerApi(action,payload={}){
+ return previewTrackerApi(action,payload);
 }
 
 const VENUE_CODE={"札幌":"01","函館":"02","福島":"03","新潟":"04","東京":"05","中山":"06","中京":"07","京都":"08","阪神":"09","小倉":"10"};
@@ -549,7 +545,7 @@ async function savePredictionSnapshot(mode="AI分析"){
   })
  };
  // 検証用app_id専用APIへ保存。本番の予想記録とは分離する。
- const res=await previewTrackerApi(payload);
+ const res=await previewTrackerApi("save_prediction",payload);
  a[key]={...(a[key]||{}),preview_remote_saved:true,preview_remote_saved_at:new Date().toISOString()};
  auditSave(a);return res;
 }
