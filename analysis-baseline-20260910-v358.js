@@ -5,9 +5,6 @@
   const el=id=>document.getElementById(id);
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const norm=s=>String(s||'').normalize('NFKC').replace(/[\s　]+/g,'').trim();
-  // カード表示側と同じ略記ルールで正規化し、計算側だけ一致しない状態を防ぐ。
-  const jockeyKey=v=>typeof window.__keibaJockeyKey==='function'?window.__keibaJockeyKey(v):String(v||'').normalize('NFKC').replace(/[\s　.．・･]/g,'').replace(/^[△▲☆★◇]/,'');
-  const jockeySame=(a,b,names=[])=>typeof window.__keibaJockeySame==='function'?window.__keibaJockeySame(a,b,names):jockeyKey(a)===jockeyKey(b);
   const REC=[1,.82,.68,.56,.46];
   const CONF={0:0,1:48,2:61,3:74,4:87,5:100};
   const JRA_VENUES=new Set(['札幌','函館','福島','新潟','東京','中山','中京','京都','阪神','小倉']);
@@ -91,79 +88,6 @@
     fn.__baseline20260910V358=true;fn.__original=old;
     try{window.scoreLocalHistory=fn;scoreLocalHistory=fn}catch(_){}
     return true;
-  }
-
-  function jockeyHistoryRows(h){
-    const src=horseSource(h);
-    const cancelled=r=>!r||/取消|除外|中止|失格/.test(String(r?.status||r?.result_status||r?.rank_text||''));
-    const netRows=(Array.isArray(src?.history)?src.history:[]).filter(r=>!cancelled(r)).slice(0,5).map(r=>({...r,_jockey_sources:['netkeiba_5'],_jra_filled_fields:[]}));
-    const longRows=(Array.isArray(src?.jockey_history)?src.jockey_history:[]).filter(r=>!cancelled(r)).map(r=>({...r,_jockey_sources:['netkeiba_all'],_jra_filled_fields:[]}));
-    const jraRows=(Array.isArray(src?.jra_history)?src.jra_history:[]).filter(r=>!cancelled(r)).slice(0,4).map(r=>({...r,_jockey_sources:['jra'],_jra_filled_fields:[]}));
-    const runKeys=r=>{
-      const keys=[];
-      const id=String(r?.race_id||r?.raceId||r?.race_key||'').replace(/\D/g,'');
-      if(/^20\d{10}$/.test(id))keys.push('id|'+id);
-      const date=dateKey(r?.date||r?.race_date||r?.raceDate);
-      const venue=norm(r?.venue||r?.course||'').replace(/競馬場$/,'');
-      const surface=norm(r?.surface||'');
-      const distance=Number(r?.distance??r?.dist);
-      const rank=Number(r?.rank??r?.pos);
-      const raceName=norm(r?.race_name||r?.raceName||r?.title||'');
-      if(date){
-        // 同一馬は同日に複数レースへ出走しないため、日付キーを全履歴共通の照合軸にする。
-        // 海外競馬場名が未登録でvenueが空でも、全履歴から漏らさず追加できる。
-        keys.push('date|'+date);
-        if(venue&&Number.isFinite(distance)&&distance>0){
-          keys.push(['course',date,venue,surface,distance].join('|'));
-          if(raceName)keys.push(['detail',date,venue,surface,distance,raceName].join('|'));
-          if(Number.isFinite(rank)&&rank>0)keys.push(['finish',date,venue,surface,distance,rank].join('|'));
-        }
-      }
-      return keys;
-    };
-    const hasValue=v=>v!==undefined&&v!==null&&String(v).trim()!==''&&!(typeof v==='number'&&(!Number.isFinite(v)||v<=0));
-    const fill=(target,source,canonical,aliases)=>{
-      if(hasValue(target[canonical]))return false;
-      const value=aliases.map(k=>source?.[k]).find(hasValue);
-      if(value!==undefined){target[canonical]=value;return true}return false;
-    };
-    const mergeMissing=(target,source)=>{
-      const filled=[];
-      for(const [canonical,aliases] of [['race_id',['race_id','raceId','race_key']],['date',['date','race_date','raceDate']],['venue',['venue','course']],['surface',['surface']],['distance',['distance','dist']],['rank',['rank','pos']],['jockey',['jockey','rider']],['going',['going']],['field_size',['field_size','fieldSize','num_horses','horse_count']],['last3f',['last3f','last3']],['race_name',['race_name','raceName','title']]])if(fill(target,source,canonical,aliases))filled.push(canonical);
-      return filled;
-    };
-    const rows=netRows.slice();
-    // 騎手相性専用のnetkeiba全履歴を追加。既存5走の値を優先し、同一レースは重複させない。
-    for(const lr of longRows){
-      const keys=runKeys(lr);
-      if(!keys.length)continue;
-      const match=rows.find(nr=>runKeys(nr).some(key=>keys.includes(key)));
-      if(match){
-        mergeMissing(match,lr);
-        match._jockey_sources=[...new Set([...(match._jockey_sources||[]),'netkeiba_all'])];
-      }else rows.push({...lr,_jockey_sources:['netkeiba_all'],_jra_filled_fields:[]});
-    }
-    // まず同一レースのJRA情報でnetkeiba側の空欄だけを補完する。netkeiba値は上書きしない。
-    for(const jr of jraRows){
-      const keys=runKeys(jr);
-      if(!keys.length)continue;
-      const match=rows.find(nr=>runKeys(nr).some(key=>keys.includes(key)));
-      if(match){const filled=mergeMissing(match,jr);if(filled.length)match._jra_filled_fields=[...new Set([...(match._jra_filled_fields||[]),...filled])]}
-    }
-    // netkeibaの5走に満たない場合だけ、照合可能な別レースをJRAから追加する。
-    if(rows.length<5){
-      const seen=new Set(rows.flatMap(runKeys));
-      for(const jr of jraRows){
-        if(rows.length>=5)break;
-        const rank=Number(jr?.rank??jr?.pos);
-        if(!Number.isFinite(rank)||rank<=0)continue;
-        const keys=runKeys(jr);
-        if(!keys.length||keys.some(key=>seen.has(key)))continue;
-        keys.forEach(key=>seen.add(key));
-        rows.push({...jr,_jra_added:true,_jockey_sources:['jra'],_jra_filled_fields:[]});
-      }
-    }
-    return rows;
   }
 
   function installJockeyModel(){
