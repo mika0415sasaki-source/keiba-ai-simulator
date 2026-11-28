@@ -1032,7 +1032,13 @@ document.getElementById("resultImport").onclick=async()=>{
     // 古いサーバー側買い目が残っていても、直前のAI買い目を再保存してから照合する。
     try{await savePredictionSnapshot("結果照合前・最新買い目同期")}catch(_){ }
     mergedCareerStats();
-    let settled=null;try{settled=await trackerApi("settle_prediction",{race_url:document.getElementById("raceUrl").value,race_id:raceIdFromUrl(document.getElementById("raceUrl").value),prediction_key:raceKey(),result_url:url,actual_result:actual})}catch(_){ }
+    const actualNos=new Set(actual.map(x=>Number(x.no)));
+    const missingRoster=horses.filter(h=>!actualNos.has(Number(h.no))).map(h=>({no:Number(h.no),name:String(h.name||"").trim()}));
+    const cancelCount=Number(j.cancelled_count||0);
+    let settled=null;
+    if(missingRoster.length===cancelCount){
+      try{settled=await trackerApi("settle_prediction",{race_url:document.getElementById("raceUrl").value,race_id:raceIdFromUrl(document.getElementById("raceUrl").value),prediction_key:raceKey(),result_url:url,actual_result:actual,cancelled_horses:missingRoster})}catch(_){ }
+    }
     await loadMemoryForHorses();await refreshMemoryStats(false);
     const top3=actual.slice(0,3).map(x=>`${x.rank}着 ${x.no}番 ${x.name}`).join("<br>");
     const analyzed=!!auditLoad()[raceKey()]?.analyzed_at || !!settled?.settled;
