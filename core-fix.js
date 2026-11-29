@@ -182,9 +182,13 @@
    const byId=new Map((j.horses||[]).map(x=>[clean(x.netkeiba_horse_id||x.horse_id),x]));
    const byName=new Map((j.horses||[]).map(x=>[clean(x.name),x]));
    horses=horses.map((h,i)=>{
-    const x=byId.get(clean(h.netkeiba_horse_id||h.horse_id))||byName.get(clean(h.name));
+    const xById=byId.get(clean(h.netkeiba_horse_id||h.horse_id));
+    const x=xById||byName.get(clean(h.name));
     if(!x)return normalizeHorse(h,i);
     const z={...h};
+    // 馬齢は競馬新聞ページの馬ID一致行からのみ補正する。配列順・馬名順では結合しない。
+    const mobileSexAge=clean(xById?.sex_age);
+    if(/^[牡牝セ騙]\\d{1,2}$/.test(mobileSexAge)){z.sex_age=mobileSexAge;z.sex_age_source='netkeiba-mobile-row-id';}
     if(Array.isArray(x.history)&&x.history.length)z.history=x.history.slice(0,5);
     if(validPed(x.sire))z.sire=validPed(x.sire);
     if(validPed(x.dam))z.dam=validPed(x.dam);
