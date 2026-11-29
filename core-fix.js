@@ -188,7 +188,7 @@
     const z={...h};
     // 馬齢は競馬新聞ページの馬ID一致行からのみ補正する。配列順・馬名順では結合しない。
     const mobileSexAge=clean(xById?.sex_age);
-    if(/^[牡牝セ騙]\\d{1,2}$/.test(mobileSexAge)){z.sex_age=mobileSexAge;z.sex_age_source='netkeiba-mobile-row-id';}
+    if(/^[牡牝セ騙]\d{1,2}$/.test(mobileSexAge)){z.sex_age=mobileSexAge;z.sex_age_source='netkeiba-mobile-row-id';}
     if(Array.isArray(x.history)&&x.history.length)z.history=x.history.slice(0,5);
     if(validPed(x.sire))z.sire=validPed(x.sire);
     if(validPed(x.dam))z.dam=validPed(x.dam);
