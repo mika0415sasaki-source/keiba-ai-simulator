@@ -1676,7 +1676,7 @@
       let excludedChanged=false;
       showHeadcountDiagnostic('除外・取消の履歴を照合中…');
       if(!targets.length){
-        showHeadcountDiagnostic('頭数取得 診断結果\n出走馬データ: '+roster.length+'頭 / 過去走あり: '+roster.filter(h=>(h.history||[]).length).length+'頭\n頭数未取得の馬: '+missingRoster.length+'頭 / 頭数未取得の過去走: '+missingRoster.reduce((n,h)=>n+(h.history||[]).filter(run=>!(Number(run.field_size)>=2&&Number(run.field_size)<=30)).length,0)+'走\n馬IDなし・形式不正: '+missingHorseId.length+'頭\n'+(missingHorseId.map(h=>String(h.name||'馬名不明')+'['+JSON.stringify(horseId(h))+']').join('、')||'なし'));
+        showHeadcountDiagnostic('頭数取得 診断結果\n出走馬データ: '+roster.length+'頭 / 過去走あり: '+roster.filter(h=>(h.history||[]).length).length+'頭 / 過去走なし: '+roster.filter(h=>!(h.history||[]).length).length+'頭\n取得済み過去走のうち頭数未取得あり: '+missingRoster.length+'頭 / 未取得走: '+missingRoster.reduce((n,h)=>n+(h.history||[]).filter(run=>!(Number(run.field_size)>=2&&Number(run.field_size)<=30)).length,0)+'走\n馬IDなし・形式不正: '+missingHorseId.length+'頭\n'+(missingHorseId.map(h=>String(h.name||'馬名不明')+'['+JSON.stringify(horseId(h))+']').join('、')||'なし'));
         return;
       }
       // Prefer exact race IDs so older races are not limited to the five-run history response.
@@ -1863,7 +1863,8 @@
           '照合対象レースID: '+(currentRaceId||'取得不可'),
           '照合成功: '+changed+'件',
           '取得元の履歴応答: '+availableCount+'/'+payload.results.length+'頭',
-          '頭数未取得の馬: '+missingRoster.length+'頭 / 頭数未取得の過去走: '+remaining+'走',
+          '過去走あり: '+roster.filter(h=>(h.history||[]).length).length+'頭 / 過去走なし: '+roster.filter(h=>!(h.history||[]).length).length+'頭',
+          '取得済み過去走のうち頭数未取得あり: '+missingRoster.length+'頭 / 未取得走: '+remaining+'走',
           '馬IDで照会可能: '+targets.length+'頭 / 馬IDなし・形式不正: '+missingHorseId.length+'頭',
           'IDなしの馬: '+(missingHorseId.map(h=>String(h.name||'馬名不明')+'['+JSON.stringify(horseId(h))+']').join('、')||'なし'),
           '除外・取消・中止・失格として除外: '+payload.results.reduce((n,r)=>n+(r.excluded_runs||[]).length,0)+'走',
