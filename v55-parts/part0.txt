@@ -82,6 +82,11 @@ table{width:100%;border-collapse:collapse;font-size:12px;min-width:900px}th,td{p
 <p class="notice">馬データ・学習結果・netkeiba馬ID対応表はSupabaseにまとめて保存します。</p>
 <div class="row" style="margin-top:10px"><button class="secondary" id="refreshMemoryBtn">最新状態を更新</button></div>
 <div id="memoryStatus"></div>
+<div class="card" style="margin-top:12px">
+ <div class="rank">🔎 未照合レース確認（一時診断）</div>
+ <button class="secondary" type="button" id="showUnverifiedAuditBtn" onclick="showUnverifiedAuditRaces()">未照合レース名を表示</button>
+ <pre id="unverifiedAuditRaceList" style="white-space:pre-wrap;line-height:1.7;margin:10px 0 0;color:var(--s)">ボタンを押すと、このSafariに保存された分析履歴から未照合レース名を表示します。</pre>
+</div>
 </div>
 </section>
 </div>
@@ -291,6 +296,21 @@ function recordResultAudit(){
   return hit
 }
 function auditStats(){const rows=Object.values(auditLoad()).filter(x=>x&&x.analyzed_at);const v=rows.filter(x=>x.verified);const h=v.filter(x=>x.hit===true || (x.hit==null&&x.trifecta_hit===true)).length;return {analyses:rows.length,verified:v.length,hits:h,rate:v.length?h/v.length*100:0}}
+function showUnverifiedAuditRaces(){
+ const audit=auditLoad(),map=careerRaceMapLoad(),keys=new Set([...Object.keys(audit),...Object.keys(map)]),rows=[];
+ for(const k of keys){
+  const a=audit[k]||{},m=map[k]||{};
+  const analyzed=!!(a.analyzed_at||m.analyzed||m.analyzed_at);
+  if(!analyzed)continue;
+  const verified=typeof a.verified==="boolean"?a.verified:!!m.verified;
+  if(verified)continue;
+  rows.push({key:k,name:String(a.race_name||m.race_name||"レース名不明"),at:a.analyzed_at||m.analyzed_at||""});
+ }
+ rows.sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+ const el=document.getElementById("unverifiedAuditRaceList");
+ if(!el)return;
+ el.textContent=rows.length?rows.map((r,i)=>`${i+1}. ${r.name} / ${r.key}`).join("\\n"):"未照合レースは見つかりませんでした。";
+}
 const CAREER_STATS_KEY="keiba_ai_career_stats_v1";
 const CAREER_RACE_MAP_KEY="keiba_ai_career_race_map_v1";
 function careerStatsLoad(){try{return JSON.parse(localStorage.getItem(CAREER_STATS_KEY)||"{}")||{}}catch{return {}}}
