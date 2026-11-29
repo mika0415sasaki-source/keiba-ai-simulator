@@ -309,7 +309,7 @@ function showUnverifiedAuditRaces(){
  rows.sort((a,b)=>String(a.at).localeCompare(String(b.at)));
  const el=document.getElementById("unverifiedAuditRaceList");
  if(!el)return;
- el.textContent=rows.length?rows.map((r,i)=>`${i+1}. ${r.name} / ${r.key}`).join("\\n"):"未照合レースは見つかりませんでした。";
+ el.textContent=rows.length?rows.map((r,i)=>`${i+1}. ${r.name} / ${r.key}`).join("\n"):"未照合レースは見つかりませんでした。";
 }
 const CAREER_STATS_KEY="keiba_ai_career_stats_v1";
 const CAREER_RACE_MAP_KEY="keiba_ai_career_race_map_v1";
