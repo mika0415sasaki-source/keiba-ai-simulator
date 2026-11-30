@@ -83,7 +83,7 @@ table{width:100%;border-collapse:collapse;font-size:12px;min-width:900px}th,td{p
 <div class="row" style="margin-top:10px"><button class="secondary" id="refreshMemoryBtn">最新状態を更新</button></div>
 <div id="memoryStatus"></div>
 <div class="card" style="margin-top:12px">
- <div class="rank">🔎 未照合レース確認（一時診断）</div>
+ <div class="rank">🔎 未照合レース確認</div>
  <button class="secondary" type="button" id="showUnverifiedAuditBtn" onclick="showUnverifiedAuditRaces()">未照合レース名を表示</button>
  <pre id="unverifiedAuditRaceList" style="white-space:pre-wrap;line-height:1.7;margin:10px 0 0;color:var(--s)">ボタンを押すと、このSafariに保存された分析履歴から未照合レース名を表示します。</pre>
 </div>
