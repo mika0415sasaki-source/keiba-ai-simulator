@@ -678,7 +678,7 @@ async function saveCurrentResult(){
        distance:+document.getElementById("distance").value,
        going:document.getElementById("going").value
     },
-     predictions:evaluated.map(h=>({no:h.no,name:h.name,score:h.score,speed:h.speed,last3f:h.last3f,course:h.course,distance:h.distance,jockey:h.jockey||75,blood:h.blood||75,trainer:h.trainer||75,condition:h.condition||72})),
+     predictions:evaluated.map(h=>({no:h.no,name:h.name,score:h.score,speed:h.speed,last3f:h.last3f,course:h.course,distance:h.distance,jockey:Number.isFinite(+h.jockeyFullHistoryScoreV1)?+h.jockeyFullHistoryScoreV1:65,blood:h.blood||75,trainer:h.trainer||75,condition:h.condition||72})),
      actual_result:actual
   };
    const mem=await saveResultMemoryApi(payload);
