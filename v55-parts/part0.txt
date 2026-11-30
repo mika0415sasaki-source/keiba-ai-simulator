@@ -177,10 +177,14 @@ function inferRaceDistance(j){
  }
  return null;
 }
-function raceDateFromUrl(url){
- let s=String(url||"");for(let i=0;i<3;i++){try{s=decodeURIComponent(s)}catch(_){break}}
- const ms=[...s.matchAll(/(20\d{6})/g)];
- return ms.length?ms[ms.length-1][1]:"";
+function raceDateFromUrl(_url){
+ const values=[raceMeta?.race_date,raceMeta?.date];
+ for(const value of values){
+  const date=String(value??"").replace(/\D/g,"");
+  if(/^20\d{6}$/.test(date))return date;
+ }
+ // レースIDの先頭8桁は開催日ではないため、URLから日付を推測しない。
+ return "";
 }
 function validNetkeibaHistoryForHorse(h,rows){
  const nk=(rows||[]).filter(r=>!r.status), jra=(h.jra_history||[]).filter(r=>!r.status);
@@ -781,8 +785,7 @@ function historyBeforeTargetRace(rows){
  const url=String(document.getElementById("raceUrl")?.value||"");
  let target="";
  try{if(typeof raceDateFromUrl==="function")target=String(raceDateFromUrl(url)||"").replace(/\D/g,"")}catch(_){}
- if(!/^20\d{6}$/.test(target)){const ms=[...url.matchAll(/(20\d{6})/g)];target=ms.length?ms[ms.length-1][1]:"";}
- if(!target)return Array.isArray(rows)?rows:[];
+ if(!/^20\d{6}$/.test(target))return Array.isArray(rows)?rows:[];
  const year=+target.slice(0,4);
  const key=v=>{
   const s=String(v??"").normalize("NFKC").trim();
