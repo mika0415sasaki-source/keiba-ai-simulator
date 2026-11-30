@@ -17,8 +17,8 @@
       return {date:r.date||'',venue:r.venue||r.course||'',surface:r.surface||'',distance:+(r.distance??r.dist)||0,going:r.going||'',rank:+(r.rank??r.pos)||0,last3f:Number.isFinite(+(r.last3f??r.last3))?+(r.last3f??r.last3):null,jockey:r.jockey||'',passage,field_size:+(r.field_size||0)||null,body_weight:[r.body_weight,r.horse_weight,r.bodyWeight,r.weight].map(Number).find(v=>Number.isFinite(v)&&v>=300&&v<=700)||null,source:r.source||'netkeiba-memory'};
     }
     function currentRaceDate(){
-      const s=String(document.getElementById('raceUrl')?.value||'');
-      const ms=s.match(/20\d{6}/g)||[]; return ms.length?+ms[ms.length-1]:null;
+      const raw=String(raceMeta?.race_date||raceMeta?.date||'').replace(/\D/g,'');
+      return /^20\d{6}$/.test(raw)?+raw:null;
     }
     function normalizeHistory(rows){
       const cutoff=currentRaceDate();
