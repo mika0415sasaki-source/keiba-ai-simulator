@@ -1622,7 +1622,7 @@
           // evalAllは呼ばず、能力順位や指数を再計算せずに1着率・3着内率だけ更新する。
           try{window.__refreshRankingProbabilityV337?.()}catch(error){console.warn('jockey probability refresh',error)}
           try{renderHorses()}catch(error){console.warn('jockey history card refresh',error)}
-                    try{window.__renderJockeyDiagnostics?.()}catch(error){console.warn('jockey diagnostics refresh',error)}
+          try{window.__renderJockeyDiagnostics?.()}catch(error){console.warn('jockey diagnostics refresh',error)}
           let jockeyStatus=document.getElementById('jockeyHistCount');
           if(!jockeyStatus&&count){jockeyStatus=document.createElement('div');jockeyStatus.id='jockeyHistCount';jockeyStatus.style.cssText='margin-top:7px;padding:8px 10px;border:1px solid #33415f;border-radius:9px;font-size:12px;line-height:1.45;color:#b8c4dc;background:rgba(8,15,30,.32)';count.insertAdjacentElement('afterend',jockeyStatus)}
           if(jockeyStatus){
