@@ -339,11 +339,18 @@ function mergedCareerStats(){
  const rows=Object.values(m).filter(x=>x&&x.analyzed);
  let analyses=rows.length, verified=rows.filter(x=>x.verified).length, hits=rows.filter(x=>x.verified&&x.hit).length;
  const c=careerStatsLoad();
- // Supabaseのrace_id単位集計を最優先。Safariや別URLへ移っても累積を失わない。
+ // 本番専用集計が返った場合は、それを正として古い混合集計キャッシュを上書きしない。
  const remoteA=Number(memoryStats?.predictions||0), remoteV=Number(memoryStats?.verified_predictions||0), remoteH=Number(memoryStats?.hit_predictions||0);
- analyses=Math.max(analyses,Number(c.analyses||0),remoteA);
- verified=Math.max(verified,Math.min(analyses,Number(c.verified||0)),Math.min(analyses,remoteV));
- hits=Math.max(hits,Math.min(verified,Number(c.hits||0)),Math.min(verified,remoteH));
+ if(memoryStats?.stats_scope==="production"){
+  analyses=remoteA;
+  verified=Math.min(analyses,remoteV);
+  hits=Math.min(verified,remoteH);
+ }else{
+  // 旧API・オフライン時は従来どおりローカル累積値を維持する。
+  analyses=Math.max(analyses,Number(c.analyses||0),remoteA);
+  verified=Math.max(verified,Math.min(analyses,Number(c.verified||0)),Math.min(analyses,remoteV));
+  hits=Math.max(hits,Math.min(verified,Number(c.hits||0)),Math.min(verified,remoteH));
+ }
  const merged={analyses,verified,hits,rate:verified?hits/verified*100:0,updated_at:new Date().toISOString()};
  careerStatsSave(merged);
  return merged;
