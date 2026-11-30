@@ -1630,7 +1630,11 @@
             const failed=String(jockeyResult.reason||'');
             const network=/Load failed|Failed to fetch|NetworkError/i.test(failed);
             const jockeyDiag=String(jockeyResult.diag||'').replace(/・未取得例.*?(?=・処理|・段階|$)/g,'');
-            jockeyStatus.textContent='騎手全履歴：'+jockeyResult.loaded+'/'+horses.length+'頭・'+jockeyResult.runs+'走'+(missing?' ／ 未取得 '+missing+'頭':'')+(network?'（通信エラー）':missing?'（一部未取得）':'')+jockeyDiag;
+            const refreshDiag=window.__lastRankingProbabilityRefreshV337||null;
+            const refreshText=refreshDiag?.baselineAvailable
+              ?' ／ 再計算差分：1着率 '+refreshDiag.winChanged+'/'+refreshDiag.compared+'頭（最大'+refreshDiag.maxWinDelta+'pt）・3着内率 '+refreshDiag.placeChanged+'/'+refreshDiag.compared+'頭（最大'+refreshDiag.maxPlaceDelta+'pt）・AI順位変更 '+refreshDiag.aiRankChanged+'頭'
+              :' ／ 確率再計算の前後比較なし';
+            jockeyStatus.textContent='騎手全履歴：'+jockeyResult.loaded+'/'+horses.length+'頭・'+jockeyResult.runs+'走'+(missing?' ／ 未取得 '+missing+'頭':'')+(network?'（通信エラー）':missing?'（一部未取得）':'')+jockeyDiag+refreshText;
           }
           let message='netkeiba '+ok+'/'+horses.length+'頭・合計'+totalRuns+'走を取得しました。';
           if(rejected.length)message+=' 同名の別馬を除外：'+rejected.join('、')+'。';
