@@ -560,6 +560,11 @@ async function savePredictionSnapshot(mode="AI分析"){
    const sourceHorse=horses.find(x=>String(x.no)===String(h.no)&&String(x.name)===String(h.name))||h;
    return {
     rank:i+1,no:h.no,name:h.name,score:+h.score.toFixed(2),
+    // 既存の計算結果をそのまま保存。確率・順位の再計算や変更はしない。
+    win_probability:Number.isFinite(Number(h.winP))?Number(h.winP):null,
+    win_probability_rank:Number.isFinite(Number(h.probabilityRankV337))?Number(h.probabilityRankV337):null,
+    place_probability:Number.isFinite(Number(h.place))?Number(h.place):null,
+    place_probability_rank:Number.isFinite(Number(h.placeProbabilityRankV337))?Number(h.placeProbabilityRankV337):null,
     current_jockey:sourceHorse.jockey||null,
     current_field_size:raceFieldSize,
     jockey_history_loaded:h.jockey_history_loaded===true,
