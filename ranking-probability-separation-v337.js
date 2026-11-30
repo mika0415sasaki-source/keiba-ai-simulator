@@ -382,6 +382,10 @@
   // 既存の分析式や市場補正は変更せず、最新scoreを入力として同じv337モデルを再計算する。
   function refreshAfterHistory(){
     try{
+      const beforeRows=Array.isArray(evaluated)?activeRows(evaluated):[];
+      const before=new Map(beforeRows.map(h=>[String(h?.no??h?.name??''),{
+        win:Number(h?.winP),place:Number(h?.place),aiRank:Number(h?.aiRankV337)
+      }]));
       if(Array.isArray(evaluated))evaluated.forEach(h=>{try{delete h.rankingProbabilitySeparationV337}catch(_){}});
       const ok=apply();
       const rows=Array.isArray(evaluated)?activeRows(evaluated):[];
@@ -390,11 +394,27 @@
           if(Number.isFinite(+h?.winP))h.win=+h.winP;
           if(Number.isFinite(+h?.place))h.place=+h.place;
         });
+        let winChanged=0,placeChanged=0,aiRankChanged=0,maxWinDelta=0,maxPlaceDelta=0,compared=0;
+        rows.forEach(h=>{
+          const prev=before.get(String(h?.no??h?.name??''));
+          if(!prev)return;
+          const win=Number(h?.winP),place=Number(h?.place);
+          if(Number.isFinite(prev.win)&&Number.isFinite(win)){compared++;const d=Math.abs(win-prev.win);if(d>=0.05)winChanged++;maxWinDelta=Math.max(maxWinDelta,d)}
+          if(Number.isFinite(prev.place)&&Number.isFinite(place)){const d=Math.abs(place-prev.place);if(d>=0.05)placeChanged++;maxPlaceDelta=Math.max(maxPlaceDelta,d)}
+          if(Number.isFinite(prev.aiRank)&&Number.isFinite(Number(h?.aiRankV337))&&prev.aiRank!==Number(h.aiRankV337))aiRankChanged++;
+        });
+        window.__lastRankingProbabilityRefreshV337={
+          total:rows.length,compared,winChanged,placeChanged,aiRankChanged,
+          maxWinDelta:Math.round(maxWinDelta*10)/10,maxPlaceDelta:Math.round(maxPlaceDelta*10)/10,
+          baselineAvailable:compared>0
+        };
         try{if(typeof renderAnalysis==='function')renderAnalysis()}catch(_){}
         annotateUi();
+      }else{
+        window.__lastRankingProbabilityRefreshV337={total:rows.length,compared:0,baselineAvailable:false,error:'再計算対象なし'};
       }
       return rows;
-    }catch(e){console.warn('v337 history refresh',e);return []}
+    }catch(e){window.__lastRankingProbabilityRefreshV337={baselineAvailable:false,error:String(e?.message||e)};console.warn('v337 history refresh',e);return []}
   }
   window.__refreshRankingProbabilityV337=refreshAfterHistory;
 
