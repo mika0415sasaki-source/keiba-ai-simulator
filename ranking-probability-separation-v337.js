@@ -414,17 +414,27 @@
           const score=Number(src?.jockeyFullHistoryScoreV1);
           return {
             no:String(h?.no??''),name:String(h?.name??''),
-            matched,samples,score:Number.isFinite(score)?tenth(score):65
+            matched,samples,score:Number.isFinite(score)?tenth(score):65,
+            winInput:Number(h?.winJockeyAdjustmentV337)||0,
+            placeInput:Number.isFinite(Number(h?.placeModelBreakdownV337?.jockey))?tenth(h.placeModelBreakdownV337.jockey):null,
+            winEffect:Number(h?.winJockeyEffectPpV337)||0,
+            placeEffect:Number(h?.placeJockeyEffectPpV337)||0
           };
         });
+        const jockeyModelRows=jockeyByHorse.filter(x=>x.samples>0);
         window.__lastRankingProbabilityRefreshV337={
           total:rows.length,compared,winChanged,placeChanged,aiRankChanged,
           maxWinDelta:Math.round(maxWinDelta*10)/10,maxPlaceDelta:Math.round(maxPlaceDelta*10)/10,
           jockeyMatchedHorses:jockeyByHorse.filter(x=>x.matched>0).length,
-          jockeySampleHorses:jockeyByHorse.filter(x=>x.samples>0).length,
+          jockeySampleHorses:jockeyModelRows.length,
           jockeyMatchedRuns:jockeyByHorse.reduce((s,x)=>s+x.matched,0),
           jockeySampleRuns:jockeyByHorse.reduce((s,x)=>s+x.samples,0),
           jockeyNeutralHorses:jockeyByHorse.filter(x=>x.samples===0).length,
+          jockeyWinInputHorses:jockeyModelRows.filter(x=>Math.abs(x.winInput)>0).length,
+          jockeyPlaceInputHorses:jockeyByHorse.filter(x=>x.placeInput!==null).length,
+          maxWinJockeyInput:Math.max(0,...jockeyByHorse.map(x=>Math.abs(x.winInput))),
+          maxWinJockeyEffect:Math.max(0,...jockeyByHorse.map(x=>Math.abs(x.winEffect))),
+          maxPlaceJockeyEffect:Math.max(0,...jockeyByHorse.map(x=>Math.abs(x.placeEffect))),
           jockeyByHorse,
           baselineAvailable:compared>0
         };
