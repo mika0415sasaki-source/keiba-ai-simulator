@@ -1634,6 +1634,7 @@
             const refreshText=refreshDiag?.baselineAvailable
               ?' ／ 再計算差分：1着率 '+refreshDiag.winChanged+'/'+refreshDiag.compared+'頭（最大'+refreshDiag.maxWinDelta+'pt）・3着内率 '+refreshDiag.placeChanged+'/'+refreshDiag.compared+'頭（最大'+refreshDiag.maxPlaceDelta+'pt）・AI順位変更 '+refreshDiag.aiRankChanged+'頭'
                 +' ／ 騎手評価：現騎手一致 '+(refreshDiag.jockeyMatchedHorses||0)+'/'+refreshDiag.total+'頭・一致 '+(refreshDiag.jockeyMatchedRuns||0)+'走・評価 '+(refreshDiag.jockeySampleRuns||0)+'走・中立 '+(refreshDiag.jockeyNeutralHorses||0)+'頭'
+                +' ／ モデル入力：1着 '+(refreshDiag.jockeyWinInputHorses||0)+'頭・最大補正 '+(refreshDiag.maxWinJockeyInput||0)+'点／3着内 '+(refreshDiag.jockeyPlaceInputHorses||0)+'頭・確率差 最大 '+(refreshDiag.maxWinJockeyEffect||0)+'pt/'+(refreshDiag.maxPlaceJockeyEffect||0)+'pt'
                 +' ／ 内訳 '+(refreshDiag.jockeyByHorse||[]).map(x=>x.no+'番'+x.matched+'/'+x.samples+'走・'+x.score+'点').join('、')
               :' ／ 確率再計算の前後比較なし';
             jockeyStatus.textContent='騎手全履歴：'+jockeyResult.loaded+'/'+horses.length+'頭・'+jockeyResult.runs+'走'+(missing?' ／ 未取得 '+missing+'頭':'')+(network?'（通信エラー）':missing?'（一部未取得）':'')+jockeyDiag+refreshText;
