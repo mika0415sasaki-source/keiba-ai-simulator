@@ -403,9 +403,25 @@
           if(Number.isFinite(prev.place)&&Number.isFinite(place)){const d=Math.abs(place-prev.place);if(d>=0.05)placeChanged++;maxPlaceDelta=Math.max(maxPlaceDelta,d)}
           if(Number.isFinite(prev.aiRank)&&Number.isFinite(Number(h?.aiRankV337))&&prev.aiRank!==Number(h.aiRankV337))aiRankChanged++;
         });
+        const jockeyByHorse=rows.map(h=>{
+          const src=horseSource(h);
+          const matched=Number(src?.jockeyFullHistoryMatchedV1)||0;
+          const samples=Number(src?.jockeyFullHistorySamplesV1)||0;
+          const score=Number(src?.jockeyFullHistoryScoreV1);
+          return {
+            no:String(h?.no??''),name:String(h?.name??''),
+            matched,samples,score:Number.isFinite(score)?tenth(score):65
+          };
+        });
         window.__lastRankingProbabilityRefreshV337={
           total:rows.length,compared,winChanged,placeChanged,aiRankChanged,
           maxWinDelta:Math.round(maxWinDelta*10)/10,maxPlaceDelta:Math.round(maxPlaceDelta*10)/10,
+          jockeyMatchedHorses:jockeyByHorse.filter(x=>x.matched>0).length,
+          jockeySampleHorses:jockeyByHorse.filter(x=>x.samples>0).length,
+          jockeyMatchedRuns:jockeyByHorse.reduce((s,x)=>s+x.matched,0),
+          jockeySampleRuns:jockeyByHorse.reduce((s,x)=>s+x.samples,0),
+          jockeyNeutralHorses:jockeyByHorse.filter(x=>x.samples===0).length,
+          jockeyByHorse,
           baselineAvailable:compared>0
         };
         try{if(typeof renderAnalysis==='function')renderAnalysis()}catch(_){}
