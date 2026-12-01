@@ -190,6 +190,10 @@
   // 騎手相性は着順・出走頭数・複勝圏率・成績のばらつきから算出した実績値をそのまま使う。
   function fullHistoryJockeyScore(h){
     try{
+      // 全履歴取得処理が保存した実評価点を最優先で使う。
+      // グローバル関数が未定義でも、中立65点へ戻ってしまわないようにする。
+      const stored=Number(h?.jockeyFullHistoryScoreV1);
+      if(Number.isFinite(stored))return stored;
       const fn=window.jockeyFullHistoryComboScore;
       const v=typeof fn==='function'?Number(fn(h)):65;
       return Number.isFinite(v)?v:65;
