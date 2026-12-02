@@ -53,7 +53,7 @@
       form=`買い方：3連複フォーメーション　${centers.join('・')}－${[...centers,...mains].join('・')}－${[...mains,...supports].join('・')}`;
     }
     return {
-      line:`中心：${centers.join('・')}　本線：${mains.join('・')}　押さえ：${supports.join('・')}`,
+      line:`中心：${centers.join('・')}　本線：${mains.join('・')}　押さえ：${supports.join('・')}${nos.length>6?'　3着内補完：'+nos.slice(6).join('・'):''}`,
       form,
       total:candidates.length||picks.length,
       boxMode:isFullBoxCandidates,
