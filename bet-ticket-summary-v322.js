@@ -6,7 +6,16 @@
   const money=v=>Math.round(Number(v)||0).toLocaleString('ja-JP');
   const payout=(odds,stake)=>odds?Math.round((+odds)*stake/10)*10:null;
   const comboKey=nums=>(nums||[]).map(Number).filter(Number.isFinite).sort((a,b)=>a-b).join('-');
-  const getEval=()=>{try{return Array.isArray(evaluated)?[...evaluated].sort((x,y)=>(Number(y?.winP)||0)-(Number(x?.winP)||0)||(Number(y?.score)||0)-(Number(x?.score)||0)||(+x?.no||999)-(+y?.no||999)).slice(0,6):[]}catch(_){return[]}};
+  const winOrder=rows=>[...rows].sort((x,y)=>(Number(y?.winP)||0)-(Number(x?.winP)||0)||(Number(y?.score)||0)-(Number(x?.score)||0)||(+x?.no||999)-(+y?.no||999));
+  const topWin6=()=>{try{return Array.isArray(evaluated)?winOrder(evaluated).slice(0,6):[]}catch(_){return[]}};
+  const candidatePool8=()=>{try{
+    if(!Array.isArray(evaluated))return[];
+    const win=winOrder(evaluated),base=win.slice(0,6),seen=new Set(base.map(h=>+h.no));
+    const place=[...evaluated].sort((x,y)=>(Number(x?.placeProbabilityRankV337)||999)-(Number(y?.placeProbabilityRankV337)||999)||(Number(y?.place)||0)-(Number(x?.place)||0)||(Number(y?.placeModelScoreV337)||0)-(Number(x?.placeModelScoreV337)||0)||(+x?.no||999)-(+y?.no||999));
+    for(const h of place){if(base.length>=8)break;const no=+h?.no;if(!Number.isFinite(no)||seen.has(no))continue;base.push(h);seen.add(no)}
+    return base;
+  }catch(_){return[]}};
+  const getEval=()=>candidatePool8();
   const getPlan=()=>{try{return lastBetPlan||window.lastBetPlan||null}catch(_){return window.lastBetPlan||null}};
   const nC3=n=>n>=3?n*(n-1)*(n-2)/6:0;
 
