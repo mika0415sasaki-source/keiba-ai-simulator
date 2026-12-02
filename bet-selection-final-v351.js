@@ -6,11 +6,20 @@
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const keyNums=arr=>(arr||[]).map(Number).filter(Number.isFinite).sort((a,b)=>a-b).join('-');
   const combos=(arr,n)=>{const out=[];const rec=(st,p)=>{if(p.length===n){out.push(p);return}for(let i=st;i<arr.length;i++)rec(i+1,[...p,arr[i]])};rec(0,[]);return out};
-  const hs=()=>{try{return Array.isArray(evaluated)?[...evaluated].sort((x,y)=>(Number(y?.winP)||0)-(Number(x?.winP)||0)||(Number(y?.score)||0)-(Number(x?.score)||0)||(+x?.no||999)-(+y?.no||999)).slice(0,Math.min(6,evaluated.length)):[]}catch(_){return[]}};
+  const winOrder=rows=>[...rows].sort((x,y)=>(Number(y?.winP)||0)-(Number(x?.winP)||0)||(Number(y?.score)||0)-(Number(x?.score)||0)||(+x?.no||999)-(+y?.no||999));
+  const topWin6=()=>{try{return Array.isArray(evaluated)?winOrder(evaluated).slice(0,6):[]}catch(_){return[]}};
+  const candidatePool8=()=>{try{
+    if(!Array.isArray(evaluated))return[];
+    const win=winOrder(evaluated),base=win.slice(0,6),seen=new Set(base.map(h=>+h.no));
+    const place=[...evaluated].sort((x,y)=>(Number(x?.placeProbabilityRankV337)||999)-(Number(y?.placeProbabilityRankV337)||999)||(Number(y?.place)||0)-(Number(x?.place)||0)||(Number(y?.placeModelScoreV337)||0)-(Number(x?.placeModelScoreV337)||0)||(+x?.no||999)-(+y?.no||999));
+    for(const h of place){if(base.length>=8)break;const no=+h?.no;if(!Number.isFinite(no)||seen.has(no))continue;base.push(h);seen.add(no)}
+    return base;
+  }catch(_){return[]}};
+  const hs=()=>candidatePool8();
   const trioOdds=c=>{try{const o=Number(trioOddsFor(c));return Number.isFinite(o)&&o>0?o:null}catch(_){return null}};
 
   function shape(){
-    const a0=hs();if(a0.length<3)return {strong:false,chaos:false,severe:false};
+    const a0=topWin6();if(a0.length<3)return {strong:false,chaos:false,severe:false};
     const a=[...a0].sort((x,y)=>(Number(y?.winP)||0)-(Number(x?.winP)||0)||(Number(y?.score)||0)-(Number(x?.score)||0)||(+x?.no||999)-(+y?.no||999));
     const s1=+a[0].score||0,s2=+a[1].score||0,s3=+a[2].score||0,s6=+a[a.length-1].score||0;
     const p1=+a[0].winP||0,p3=+a[2].winP||0;
@@ -134,7 +143,7 @@
       candidateCount:ordered.length,
       recommendedCount:selected.length,
       budgetCap:d.cap,
-      candidateModel:'6頭BOX全20候補',
+      candidateModel:'1着率上位6頭＋3着内率上位2頭（重複除外）・最大8頭56候補',
       selectionModel:'AI期待度＋実3連複オッズ＋複数シナリオ',
       coverageFirst:true,
       finalBetLogic:'v351'
