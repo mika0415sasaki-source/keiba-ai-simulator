@@ -416,7 +416,7 @@
             no:String(h?.no??''),name:String(h?.name??''),
             matched,samples,score:Number.isFinite(score)?tenth(score):65,
             winInput:Number(h?.winJockeyAdjustmentV337)||0,
-            placeInput:Number.isFinite(Number(h?.placeModelBreakdownV337?.jockey))?tenth(h.placeModelBreakdownV337.jockey):null,
+            placeInput:h?.placeModelBreakdownV337?.jockey!==null&&h?.placeModelBreakdownV337?.jockey!==undefined&&Number.isFinite(Number(h.placeModelBreakdownV337.jockey))?tenth(h.placeModelBreakdownV337.jockey):null,
             winEffect:Number(h?.winJockeyEffectPpV337)||0,
             placeEffect:Number(h?.placeJockeyEffectPpV337)||0
           };
