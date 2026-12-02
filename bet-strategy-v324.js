@@ -82,13 +82,31 @@
   function stableOrder(pool,a,mode){
     const out=[],seen=new Set();
     const add=x=>{if(x&&!seen.has(x.key)){seen.add(x.key);out.push(x)}};
-    pool.filter(x=>x.r.includes(0)&&x.r.includes(1)).forEach(add);
     if(mode==='form'){
-      add(pool.find(x=>x.r.includes(0)&&!x.r.includes(1)&&x.r.includes(2)&&x.r.includes(3)));
-      add(pool.find(x=>!x.r.includes(0)&&x.r.includes(1)&&x.r.includes(2)&&x.r.includes(3)));
-      add(pool.find(x=>x.r.includes(0)&&!x.r.includes(1)&&x.tier<=2&&!seen.has(x.key)));
-      add(pool.find(x=>!x.r.includes(0)&&x.r.includes(1)&&x.tier<=2&&!seen.has(x.key)));
+      // 推奨候補は、上位2頭の組み合わせだけに偏らないよう馬ごとの採用回数を分散する。
+      // 既存のtrioItemスコアは維持し、ここでは組み合わせの選定順だけを調整する。
+      const counts=new Map(),rankByNo=new Map(a.map((h,i)=>[+h.no,i]));
+      const coverageValue=x=>x.c.reduce((sum,h)=>{
+        const no=+h.no,count=counts.get(no)||0,rank=rankByNo.get(no)??99;
+        const placeRank=Number(h.placeProbabilityRankV337)||99;
+        const newHorse=count===0;
+        const rankBonus=Math.max(0,8-rank)*2+Math.max(0,8-placeRank)*3;
+        return sum+(newHorse?100+rankBonus:count===1?12:0);
+      },0);
+      const remaining=[...pool];
+      while(remaining.length){
+        remaining.sort((x,y)=>{
+          const sx=coverageValue(x)+x.score/100;
+          const sy=coverageValue(y)+y.score/100;
+          return sy-sx||y.score-x.score||x.key.localeCompare(y.key);
+        });
+        const chosen=remaining.shift();
+        add(chosen);
+        chosen.c.forEach(h=>{const no=+h.no;counts.set(no,(counts.get(no)||0)+1)});
+      }
+      return out;
     }
+    pool.filter(x=>x.r.includes(0)&&x.r.includes(1)).forEach(add);
     const covered=()=>new Set(out.flatMap(x=>x.c.map(h=>+h.no)));
     while(out.length<pool.length){
       const cv=covered(),missing=a.map(h=>+h.no).filter(n=>!cv.has(n));
