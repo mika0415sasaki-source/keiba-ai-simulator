@@ -41,17 +41,13 @@
         boxCount:0
       };
     }
-    const centers=nos.slice(0,2),mains=nos.slice(2,4),supports=nos.slice(4,6);
-    const fullBoxCount=nC3(nos.length);
-    const isFullBoxCandidates=nos.length>=3&&candidates.length===fullBoxCount;
-    let form;
-    if(isFullBoxCandidates){
-      form=picks.length===candidates.length
-        ? `買い方：3連複${nos.length}頭BOX　${nos.join('・')}（${fullBoxCount}点）`
-        : `買い方：3連複${nos.length}頭BOX候補からAI選定　${fullBoxCount}点中${picks.length}点購入`;
-    }else{
-      form=`買い方：3連複フォーメーション　${centers.join('・')}－${[...centers,...mains].join('・')}－${[...mains,...supports].join('・')}`;
-    }
+    const centers=nos.slice(0,2),mains=nos.slice(2,4),supports=nos.slice(4,6),second=nos.slice(0,4);
+    // BOX候補数ではなく、買い方のtypeで表示を判定する。
+    // 通常の3連複は2-4-全候補のフォーメーションとして表示する。
+    const isFullBoxCandidates=type.includes('BOX');
+    const form=isFullBoxCandidates
+      ? `買い方：3連複BOX候補からAI選定　${candidates.length}候補から${picks.length}点購入`
+      : `買い方：3連複2-4-${nos.length}フォーメーション　${centers.join('・')}－${second.join('・')}－${nos.join('・')}`;
     return {
       line:`中心：${centers.join('・')}　本線：${mains.join('・')}　押さえ：${supports.join('・')}${nos.length>6?'　3着内補完：'+nos.slice(6).join('・'):''}`,
       form,
