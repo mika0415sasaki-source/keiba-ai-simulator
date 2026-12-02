@@ -1637,7 +1637,18 @@
                 +' ／ モデル入力：1着 '+(refreshDiag.jockeyWinInputHorses||0)+'頭・最大補正 '+(refreshDiag.maxWinJockeyInput||0)+'点／3着内 '+(refreshDiag.jockeyPlaceInputHorses||0)+'頭・確率差 最大 '+(refreshDiag.maxWinJockeyEffect||0)+'pt/'+(refreshDiag.maxPlaceJockeyEffect||0)+'pt'
                 +' ／ 内訳 '+(refreshDiag.jockeyByHorse||[]).map(x=>x.no+'番'+x.matched+'/'+x.samples+'走・'+x.score+'点').join('、')
               :' ／ 確率再計算の前後比較なし';
-            jockeyStatus.textContent='騎手全履歴：'+jockeyResult.loaded+'/'+horses.length+'頭・'+jockeyResult.runs+'走'+(missing?' ／ 未取得 '+missing+'頭':'')+(network?'（通信エラー）':missing?'（一部未取得）':'')+jockeyDiag+refreshText;
+            const jockeySummary='騎手全履歴：'+jockeyResult.loaded+'/'+horses.length+'頭・'+jockeyResult.runs+'走'+(missing?' ／ 未取得 '+missing+'頭':'')+(network?'（通信エラー）':missing?'（一部未取得）':'');
+            const jockeyDetails=jockeyDiag+refreshText;
+            const details=document.createElement('details');
+            details.style.cssText='margin:0;padding:0';
+            const summary=document.createElement('summary');
+            summary.textContent=jockeySummary;
+            summary.style.cssText='cursor:pointer;font-weight:700;list-style:disclosure-closed;padding:2px 0';
+            const detailBody=document.createElement('div');
+            detailBody.textContent=jockeyDetails||'詳細診断はありません';
+            detailBody.style.cssText='margin-top:8px;padding:8px 10px;border-top:1px solid rgba(120,145,185,.28);white-space:pre-wrap;overflow-wrap:anywhere';
+            details.append(summary,detailBody);
+            jockeyStatus.replaceChildren(details);
           }
           let message='netkeiba '+ok+'/'+horses.length+'頭・合計'+totalRuns+'走を取得しました。';
           if(rejected.length)message+=' 同名の別馬を除外：'+rejected.join('、')+'。';
