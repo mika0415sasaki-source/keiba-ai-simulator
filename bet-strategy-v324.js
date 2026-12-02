@@ -95,7 +95,7 @@
     if(mode==='axis')return {candidates:full,ordered:stableOrder(full,a,mode)};
     const stdKeys=standardFormationKeys(a),standard=full.filter(x=>stdKeys.has(x.key)),expanded=full.filter(x=>!stdKeys.has(x.key));
     const baseOrder=stableOrder(standard,a,mode),extraOrder=stableOrder(expanded,a,mode);
-    const candidates=cap>1500?[...baseOrder,...extraOrder]:baseOrder;
+    const candidates=[...baseOrder,...extraOrder];
     return {candidates,ordered:candidates};
   }
 
