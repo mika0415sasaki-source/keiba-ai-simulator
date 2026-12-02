@@ -6,6 +6,7 @@
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const keyNums=arr=>(arr||[]).map(Number).filter(Number.isFinite).sort((a,b)=>a-b).join('-');
   const combos=(arr,n)=>{const out=[];const rec=(st,p)=>{if(p.length===n){out.push(p);return}for(let i=st;i<arr.length;i++)rec(i+1,[...p,arr[i]])};rec(0,[]);return out};
+  const formationCombos=arr=>{const first=arr.slice(0,2),second=arr.slice(0,4),third=arr,out=new Map();for(const x of first)for(const y of second)for(const z of third){if(new Set([x.no,y.no,z.no]).size!==3)continue;const c=[x,y,z],k=keyNums(c.map(h=>h.no));if(!out.has(k))out.set(k,c)}return [...out.values()]};
   const winOrder=rows=>[...rows].sort((x,y)=>(Number(y?.winP)||0)-(Number(x?.winP)||0)||(Number(y?.score)||0)-(Number(x?.score)||0)||(+x?.no||999)-(+y?.no||999));
   const topWin6=()=>{try{return Array.isArray(evaluated)?winOrder(evaluated).slice(0,6):[]}catch(_){return[]}};
   const candidatePool8=()=>{try{
@@ -130,7 +131,9 @@
     if(d.mode!=='form')return null;
     const betRows=[...a].sort((x,y)=>(Number(y?.winP)||0)-(Number(x?.winP)||0)||(Number(y?.score)||0)-(Number(x?.score)||0)||(+x?.no||999)-(+y?.no||999));
 
-    const pool=combos(betRows,3).map(c=>item(c,betRows,d.cap));
+    // 2-4-8 formation: 1着率上位2頭を中心、上位4頭を2列目、候補8頭全てを3列目に置く。
+    // 3着内率で補完した2頭は3列目に入り、BOX全56通りには広げない。
+    const pool=formationCombos(betRows).map(c=>item(c,betRows,d.cap));
     const ordered=scenarioOrder(pool);
     const buyCount=Math.min(ordered.length,Math.max(1,Math.floor(d.cap/100)));
     const selected=ordered.slice(0,buyCount);
@@ -143,7 +146,7 @@
       candidateCount:ordered.length,
       recommendedCount:selected.length,
       budgetCap:d.cap,
-      candidateModel:'1着率上位6頭＋3着内率上位2頭（重複除外）・最大8頭56候補',
+      candidateModel:'3連複2-4-8フォーメーション：1着率上位2頭－上位4頭－候補8頭（3着内率補完2頭を含む）・最大24候補',
       selectionModel:'AI期待度＋実3連複オッズ＋複数シナリオ',
       coverageFirst:true,
       finalBetLogic:'v351'
