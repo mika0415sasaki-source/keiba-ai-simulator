@@ -135,10 +135,8 @@ async function previewTrackerApi(action,payload={}){
  return j;
 }
 async function trackerApi(action,payload={}){
- const r=await fetch(TRACKER_API,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...payload})});
- const j=await r.json().catch(()=>({error:"予想記録APIの応答を読めません"}));
- if(!r.ok)throw new Error(j.error||"予想記録通信エラー");
- return j;
+ // テスト版の予想保存・結果照合・集計は専用APIへ送り、本番app_idとは分離する。
+ return previewTrackerApi(action,payload);
 }
 
 const VENUE_CODE={"札幌":"01","函館":"02","福島":"03","新潟":"04","東京":"05","中山":"06","中京":"07","京都":"08","阪神":"09","小倉":"10"};
@@ -682,25 +680,10 @@ async function jraResultImport(url){
 }
 async function saveCurrentResult(){
    if(!actual.length)throw new Error("先に結果を取り込んでください。");
-   evalAll();
-   const payload={
-     race_url:document.getElementById("raceUrl").value,
-     result_url:document.getElementById("resultUrl").value,
-     race_name:document.getElementById("raceName").value,
-     race_id:raceIdFromUrl(document.getElementById("raceUrl").value),
-     race_meta:{
-       venue:document.getElementById("venue").value,
-       surface:document.getElementById("surface").value,
-       distance:+document.getElementById("distance").value,
-       going:document.getElementById("going").value
-    },
-     predictions:evaluated.map(h=>({no:h.no,name:h.name,score:h.score,speed:h.speed,last3f:h.last3f,course:h.course,distance:h.distance,jockey:Number.isFinite(+h.jockeyFullHistoryScoreV1)?+h.jockeyFullHistoryScoreV1:65,blood:h.blood||75,trainer:h.trainer||75,condition:h.condition||72})),
-     actual_result:actual
-  };
-   const mem=await saveResultMemoryApi(payload);
-   try{localStorage.setItem("keiba_last_result_saved_v1",JSON.stringify({race_name:payload.race_name,result_url:payload.result_url,actual,saved_at:new Date().toISOString()}))}catch{}
-   await refreshMemoryStats(false);
-   return {memory:mem};
+   // テスト版の結果は専用予想スナップショットで照合する。本番の学習結果・馬メモリへは書き込まない。
+   const local={race_name:document.getElementById("raceName").value,result_url:document.getElementById("resultUrl").value,actual,saved_at:new Date().toISOString(),preview_only:true};
+   try{localStorage.setItem("keiba_last_result_saved_v1",JSON.stringify(local))}catch{}
+   return {preview_only:true,memory:{already_saved:false,preview_only:true}};
 }
 const n=(v,d=75)=>Number.isFinite(+v)?+v:d,cl=(x,a,b)=>Math.max(a,Math.min(b,x));
 function status(id,msg,err=false){document.getElementById(id).innerHTML=`<div class="status ${err?"err":"ok"}">${msg}</div>`}
@@ -1098,8 +1081,8 @@ document.getElementById("resultImport").onclick=async()=>{
 }
 document.getElementById("learnBtn").onclick=async()=>{
   try{
-    const saved=await saveCurrentResult();
-    await loadMemoryForHorses();await refreshMemoryStats(false);renderAllResult();status("resultStatus",saved.memory?.already_saved?"この結果は保存済みです。内容を再確認しました。":"結果を再保存しました。");
+    await saveCurrentResult();
+    renderAllResult();status("resultStatus","テスト版の結果を端末内に記録しました。本番の学習メモリには保存していません。結果照合は「結果取込」で実行してください。");
   }catch(e){
     status("resultStatus",e.message||String(e),true);
   }
