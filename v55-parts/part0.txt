@@ -120,11 +120,9 @@ async function memoryApi(action,payload={}){
  if(!r.ok)throw new Error(j.error||"学習メモリ通信エラー");
  return j;
 }
-async function saveResultMemoryApi(payload={}){
- const r=await fetch(MEMORY_SAVE_API,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","Cache-Control":"no-cache"},body:JSON.stringify({action:"save_result",...payload})});
- const j=await r.json().catch(()=>({error:"結果保存APIの応答を読めません"}));
- if(!r.ok)throw new Error(j.error||"結果保存通信エラー");
- return j;
+async function saveResultMemoryApi(){
+ // 本番共有の学習結果APIへの書き込みをテスト版では禁止する。
+ throw new Error("テスト版では本番の学習メモリへ保存しません。");
 }
 
 async function previewTrackerApi(action,payload={}){
@@ -1054,7 +1052,7 @@ document.getElementById("resultImport").onclick=async()=>{
     actual=normalizeActualRows(j.result||[]);
     if(!actual.length)throw new Error(`${source}の結果データを取得できませんでした。URLとレースIDを確認してください。`);
     renderAllResult();
-    status("resultStatus",`${j.source||source}結果 ${actual.length}頭を取得。全頭を学習メモリへ自動保存中…`);
+    status("resultStatus",`${j.source||source}結果 ${actual.length}頭を取得。検証用スナップショットを照合中…`);
     const saved=await saveCurrentResult();
     const localHit=recordResultAudit();
     // 古いサーバー側買い目が残っていても、直前のAI買い目を再保存してから照合する。
@@ -1074,7 +1072,7 @@ document.getElementById("resultImport").onclick=async()=>{
     const hit=!!localHit || !!(settled?.settled && settled.hit);
     const combo=actual.slice(0,3).map(x=>+x.no).sort((a,b)=>a-b).join("-");
     const chk=analyzed?`AI分析照合済み・${hit?"的中":"不的中"}`:"AI分析記録なし";
-    status("resultStatus",`${j.source||source}結果取得・全頭自動保存完了<br>${top3}<br>${chk}`);
+    status("resultStatus",`${j.source||source}結果取得・検証用記録の照合完了<br>${top3}<br>${chk}`);
   }catch(e){
     status("resultStatus",e.message||String(e),true);
   }
