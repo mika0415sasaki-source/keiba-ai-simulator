@@ -51,12 +51,15 @@
     const rm=new Map(a.map((h,i)=>[+h.no,i]));
     const r=c.map(h=>rm.get(+h.no)??99).sort((x,y)=>x-y);
     const o=trioOdds(c);
-    const hit=c.reduce((p,h)=>p*Math.max(.05,(+h.winP||0)/100),1);
+    // 3連複は3頭それぞれの「3着内率」を組み合わせ評価の主軸にする。
+    // 欠損値は除外し、取得できた馬の幾何平均から3頭分へ正規化する。
+    const placeValues=c.map(h=>Number(h?.place)).filter(v=>Number.isFinite(v)&&v>0);
+    const placeJoint=placeValues.length?Math.pow(placeValues.reduce((p,v)=>p*(v/100),1),3/placeValues.length):0;
     const ai=c.reduce((s,h)=>s+(+h.score||0),0);
     const rankSum=r.reduce((s,v)=>s+v,0);
     const market=o?clamp(Math.log10(Math.max(1,o))*5,0,12):0;
     const profitBias=o?clamp(((o*100-cap)/Math.max(100,cap))*18,-20,18):0;
-    return {c,r,o,key:keyNums(c.map(h=>h.no)),score:hit*520+ai*.48-rankSum*2.2+market+profitBias};
+    return {c,r,o,key:keyNums(c.map(h=>h.no)),score:placeJoint*520+ai*.48-rankSum*2.2+market+profitBias};
   }
 
   function scenarioOrder(pool){
