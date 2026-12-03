@@ -78,6 +78,17 @@
     add(groups.onlyB[0]);
     add(groups.neither[0]);
 
+    // 中心2頭を含まない「本線＋押さえ＋3着内補完」の組み合わせも
+    // 1点は独立して比較対象に残す。上位2頭への偏りを抑える選定枠であり、
+    // 各馬の確率・評価値や通常の組み合わせスコアは変更しない。
+    const roleMix=pool.filter(x=>
+      !x.r.some(v=>v<=1) &&
+      x.r.some(v=>v===2||v===3) &&
+      x.r.some(v=>v===4||v===5) &&
+      x.r.some(v=>v===6||v===7)
+    ).sort((a,b)=>b.score-a.score);
+    add(roleMix[0]);
+
     while(out.length<pool.length){
       const remaining=pool.filter(x=>!seen.has(x.key));
       if(!remaining.length)break;
