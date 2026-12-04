@@ -318,7 +318,7 @@ async function showUnverifiedAuditRaces(){
   const savedNames=new Map();
   for(const source of [auditLoad(),careerRaceMapLoad()]){
    for(const [key,value] of Object.entries(source||{})){
-    const id=(String(key).match(/20\\d{10}/)||[])[0];
+    const id=(String(key).match(/20\d{10}/)||[])[0];
     const name=String(value?.race_name||"").trim();
     if(id&&name&&!savedNames.has(id))savedNames.set(id,name);
    }
