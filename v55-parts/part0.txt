@@ -305,20 +305,27 @@ function recordResultAudit(){
   return hit
 }
 function auditStats(){const rows=Object.values(auditLoad()).filter(x=>x&&x.analyzed_at);const v=rows.filter(x=>x.verified);const h=v.filter(x=>x.hit===true || (x.hit==null&&x.trifecta_hit===true)).length;return {analyses:rows.length,verified:v.length,hits:h,rate:v.length?h/v.length*100:0}}
-function showUnverifiedAuditRaces(){
- const audit=auditLoad(),map=careerRaceMapLoad(),keys=new Set([...Object.keys(audit),...Object.keys(map)]),rows=[];
- for(const k of keys){
-  const a=audit[k]||{},m=map[k]||{};
-  const analyzed=!!(a.analyzed_at||m.analyzed||m.analyzed_at);
-  if(!analyzed)continue;
-  const verified=typeof a.verified==="boolean"?a.verified:!!m.verified;
-  if(verified)continue;
-  rows.push({key:k,name:String(a.race_name||m.race_name||"レース名不明"),at:a.analyzed_at||m.analyzed_at||""});
- }
- rows.sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+async function showUnverifiedAuditRaces(){
  const el=document.getElementById("unverifiedAuditRaceList");
+ const btn=document.getElementById("showUnverifiedAuditBtn");
  if(!el)return;
- el.textContent=rows.length?rows.map((r,i)=>`${i+1}. ${r.name} / ${r.key}`).join("\n"):"未照合レースは見つかりませんでした。";
+ el.textContent="Supabaseの統合記録を確認中…";
+ if(btn)btn.disabled=true;
+ try{
+  const data=await trackerApi("stats");
+  const rows=Array.isArray(data.unverified_races)?data.unverified_races.slice():[];
+  rows.sort((a,b)=>String(a.race_date||a.snapshot_at||"").localeCompare(String(b.race_date||b.snapshot_at||"")));
+  el.textContent=rows.length?rows.map((r,i)=>{
+   const date=String(r.race_date||"").replace(/^([0-9]{4})-([0-9]{2})-([0-9]{2}).*/,"$1/$2/$3");
+   const detail=[r.race_name||r.course||"レース名不明",date,r.race_no?`${r.race_no}R`:"",r.distance?`${r.distance}m`:""].filter(Boolean).join(" / ");
+   return `${i+1}. ${detail} / ${r.race_id}`;
+  }).join(String.fromCharCode(10)):"Supabaseの統合記録に未照合レースはありません。";
+ }catch(e){
+  el.textContent="未照合レースを取得できませんでした。通信状態を確認して、もう一度押してください。";
+  console.warn("未照合レース確認エラー",e);
+ }finally{
+  if(btn)btn.disabled=false;
+ }
 }
 const CAREER_STATS_KEY="keiba_ai_career_stats_v1";
 const CAREER_RACE_MAP_KEY="keiba_ai_career_race_map_v1";
