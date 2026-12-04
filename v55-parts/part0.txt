@@ -314,10 +314,19 @@ async function showUnverifiedAuditRaces(){
  try{
   const data=await trackerApi("stats");
   const rows=Array.isArray(data.unverified_races)?data.unverified_races.slice():[];
+  // Supabaseの学習履歴に名前がない過去レースは、Safari側に保存済みのレース名で補完する。
+  const savedNames=new Map();
+  for(const source of [auditLoad(),careerRaceMapLoad()]){
+   for(const [key,value] of Object.entries(source||{})){
+    const id=(String(key).match(/20\\d{10}/)||[])[0];
+    const name=String(value?.race_name||"").trim();
+    if(id&&name&&!savedNames.has(id))savedNames.set(id,name);
+   }
+  }
   rows.sort((a,b)=>String(a.race_date||a.snapshot_at||"").localeCompare(String(b.race_date||b.snapshot_at||"")));
   el.textContent=rows.length?rows.map((r,i)=>{
    const date=String(r.race_date||"").replace(/^([0-9]{4})-([0-9]{2})-([0-9]{2}).*/,"$1/$2/$3");
-   const detail=[r.race_name||r.course||"レース名不明",date,r.race_no?`${r.race_no}R`:"",r.distance?`${r.distance}m`:""].filter(Boolean).join(" / ");
+   const detail=[r.race_name||savedNames.get(String(r.race_id))||r.course||"レース名不明",date,r.race_no?`${r.race_no}R`:"",r.distance?`${r.distance}m`:""].filter(Boolean).join(" / ");
    return `${i+1}. ${detail} / ${r.race_id}`;
   }).join(String.fromCharCode(10)):"Supabaseの統合記録に未照合レースはありません。";
  }catch(e){
