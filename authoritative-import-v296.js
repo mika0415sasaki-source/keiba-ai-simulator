@@ -2,8 +2,8 @@
   if(window.__authoritativeImportV296)return;
   window.__authoritativeImportV296=true;
 
-  const JRA_ENDPOINT='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/jra-import';
-  const NK_RACE_ENDPOINT='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/netkeiba-race-import';
+  const JRA_ENDPOINT='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/jra-import-independent-v1';
+  const NK_RACE_ENDPOINT='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/netkeiba-race-import-independent-v1';
   const ENRICH_ENDPOINT='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-race-enrich-v1';
   const MEMORY_ENDPOINT='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-memory-v55';
   const state={importing:false,historyLoading:false,importController:null,historyController:null,seq:0};
@@ -59,7 +59,7 @@
     const vals=(rows||[]).filter(r=>Array.isArray(r?.passage)&&r.passage.length&&+r.passage[0]>0).map(r=>Math.max(1,+r.passage[0])/Math.max(2,+r.field_size||16));
     if(!vals.length)return'';vals.sort((a,b)=>a-b);const x=vals[Math.floor(vals.length/2)];return x<=.16?'逃':x<=.38?'先':x<=.72?'差':'追';
   }
-  function horseStyle(h){return styleFromRows(h?.history)||styleFromRows(h?.jra_history)||''}
+  function horseStyle(h){const official=String(h?.style_source||'')==='netkeiba競馬新聞';const value=String(h?.style||'');if(official&&['逃','先','差','追'].includes(value))return value;return styleFromRows(h?.history)||styleFromRows(h?.jra_history)||''}
   function renderPaceReasonV296(){
     const box=el('paceReason');if(!box)return;if(!Array.isArray(horses)||!horses.length){box.innerHTML='出馬表取込後に自動判定します。';return}
     const styles=horses.map(h=>horseStyle(h)),known=styles.filter(Boolean).length;
@@ -67,10 +67,12 @@
       raceMeta.autoPace='';box.innerHTML=`<b>適用ペース：判定待ち</b><br>脚質データ ${known}/${horses.length}頭<br>過去5走の通過順が6割以上そろってから自動判定します。`;return;
     }
     const escN=styles.filter(x=>x==='逃').length,lead=styles.filter(x=>x==='先').length,diff=styles.filter(x=>x==='差').length,clos=styles.filter(x=>x==='追').length;
+    const officialCount=horses.filter(h=>String(h?.style_source||'')==='netkeiba競馬新聞'&&['逃','先','差','追'].includes(String(h?.style||''))).length;
+    const styleSource=officialCount===known?'netkeiba競馬新聞の脚質をそのまま使用':officialCount>0?'netkeiba競馬新聞の脚質を優先し、未掲載分は過去走の通過順から補完':'過去走の通過順から脚質判定';
     let auto=escN>=2||escN+lead>=Math.max(5,Math.ceil(known*.5))?'ハイ':escN===0&&lead<=2?'スロー':'ミドル';
     const manual=el('pace')?.value||'自動',applied=manual==='自動'?auto:manual;raceMeta.autoPace=auto;
     horses.forEach((h,i)=>{h.style=styles[i]||''});
-    box.innerHTML=`<b>適用ペース：${applied}</b><br>逃げ ${escN}頭 / 先行 ${lead}頭 / 差し ${diff}頭 / 追込 ${clos}頭 / 不明 ${horses.length-known}頭<br>${manual==='自動'?`過去走の通過順から脚質判定 → ${auto}想定`:'手動設定をAI分析へ反映'}`;
+    box.innerHTML=`<b>適用ペース：${applied}</b><br>逃げ ${escN}頭 / 先行 ${lead}頭 / 差し ${diff}頭 / 追込 ${clos}頭 / 不明 ${horses.length-known}頭<br>${manual==='自動'?`${styleSource} → ${auto}想定`:'手動設定をAI分析へ反映'}`;
   }
 
   function render({analyze=true,notify=true}={}){installQualityPatch();try{if(typeof renderHorses==='function')renderHorses()}catch(e){console.warn(e)};if(analyze){try{if(typeof evalAll==='function')evalAll()}catch(e){console.warn(e)}}try{renderPaceReasonV296()}catch(e){console.warn(e)};if(notify){try{dispatchEvent(new Event('keiba-data-updated'))}catch(_){}}}
@@ -79,7 +81,7 @@
   function applyRace(j,sourceUrl,rid){
     const list=Array.isArray(j?.horses)?j.horses:[];if(list.length<2)throw new Error('出走馬データを取得できませんでした。');
     raceMeta={...(j.meta||{}),race_id:rid||j?.meta?.race_id||'',source_url:sourceUrl};
-    horses=list.map((h,i)=>({...h,no:+(h.no||h.horse_no||i+1),history:[],style:'',histScores:null,jra_history:Array.isArray(h.jra_history)?h.jra_history:[],netkeiba_horse_id:String(h.netkeiba_horse_id||h.horse_id||'')})).filter(h=>h.no&&h.name).sort((a,b)=>a.no-b.no);evaluated=[];
+    horses=list.map((h,i)=>({...h,no:+(h.no||h.horse_no||i+1),history:[],style:['逃','先','差','追'].includes(String(h.style||''))?String(h.style):'',style_source:String(h.style_source||''),histScores:null,jra_history:Array.isArray(h.jra_history)?h.jra_history:[],netkeiba_horse_id:String(h.netkeiba_horse_id||h.horse_id||'')})).filter(h=>h.no&&h.name).sort((a,b)=>a.no-b.no);evaluated=[];
     try{oddsCache={race_id:raceMeta.race_id||'',win:{},wide:{},trio:{},fetched_at:null}}catch(_){}
     for(const h of horses){try{if(+h.odds>0)oddsCache.win[String(+h.no)]={odds:+h.odds,popularity:h.popularity||null,source:'出馬表'}}catch(_){}}
     if(raceMeta.race_name&&el('raceName'))el('raceName').value=raceMeta.race_name;setSelect('venue',raceMeta.venue);setSelect('surface',raceMeta.surface);setSelect('distance',raceMeta.distance);setSelect('going',raceMeta.going);updateHistoryCount();render();
@@ -105,7 +107,7 @@
 
   function mergeEnrichment(j){
     const rows=Array.isArray(j?.horses)?j.horses:[],byId=new Map(rows.map(r=>[String(r.netkeiba_horse_id||r.horse_id||r.id||''),r])),byName=new Map(rows.map(r=>[norm(r.name),r]));let ok=0,runs=0,ped=0,sty=0;
-    horses=horses.map(h=>{const x=byId.get(String(h.netkeiba_horse_id||h.horse_id||''))||byName.get(norm(h.name));if(!x)return {...h,style:horseStyle(h)};const z={...h};if(Array.isArray(x.history)&&x.history.length){z.history=x.history.slice(0,5);ok++;runs+=z.history.length;try{z.histScores=scoreLocalHistory(z.history);if(z.histScores)z.histScores.available=true}catch(_){z.histScores=null}}else{z.history=[];z.histScores=null}for(const k of ['sire','dam','damsire'])if(x[k])z[k]=x[k];if(x.netkeiba_horse_id||x.horse_id||x.id){z.netkeiba_horse_id=String(x.netkeiba_horse_id||x.horse_id||x.id);z.horse_id=z.netkeiba_horse_id}z.style=styleFromRows(z.history)||styleFromRows(z.jra_history)||'';if(z.sire&&z.dam&&z.damsire)ped++;if(z.style)sty++;return z});updateHistoryCount();render({analyze:false,notify:false});return{ok,runs,ped,sty};
+    horses=horses.map(h=>{const x=byId.get(String(h.netkeiba_horse_id||h.horse_id||''))||byName.get(norm(h.name));if(!x)return {...h,style:horseStyle(h)};const z={...h};if(Array.isArray(x.history)&&x.history.length){z.history=x.history.slice(0,5);ok++;runs+=z.history.length;try{z.histScores=scoreLocalHistory(z.history);if(z.histScores)z.histScores.available=true}catch(_){z.histScores=null}}else{z.history=[];z.histScores=null}for(const k of ['sire','dam','damsire'])if(!String(z[k]||'').trim()&&String(x[k]||'').trim())z[k]=x[k];if(x.netkeiba_horse_id||x.horse_id||x.id){z.netkeiba_horse_id=String(x.netkeiba_horse_id||x.horse_id||x.id);z.horse_id=z.netkeiba_horse_id}const officialStyle=String(x.style_source||'')==='netkeiba競馬新聞'&&['逃','先','差','追'].includes(String(x.style||''));const keptOfficialStyle=String(z.style_source||'')==='netkeiba競馬新聞'&&['逃','先','差','追'].includes(String(z.style||''));if(officialStyle){z.style=x.style;z.style_source='netkeiba競馬新聞'}else if(keptOfficialStyle){/* netkeiba掲載脚質を維持 */}else{z.style=styleFromRows(z.history)||styleFromRows(z.jra_history)||'';z.style_source=z.style?'過去走通過順':''}if(z.sire&&z.dam&&z.damsire)ped++;if(z.style)sty++;return z});updateHistoryCount();render({analyze:false,notify:false});return{ok,runs,ped,sty};
   }
 
   async function importHistory(){
