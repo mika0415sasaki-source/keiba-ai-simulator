@@ -68,7 +68,7 @@ table{width:100%;border-collapse:collapse;font-size:12px;min-width:900px}th,td{p
 </section>
 
 <section id="learn" class="hidden">
-<div class="panel"><h2 style="margin-top:0">結果学習</h2><div class="row"><input id="resultUrl" class="url" placeholder="JRAのレース結果URL"><button class="secondary" type="button" data-clear="resultUrl">クリア</button><button class="secondary" id="resultImport">結果取込</button></div><div id="resultStatus"></div><div id="resultAll" class="card hidden" style="margin-top:12px"></div><div style="margin-top:10px"><button class="primary" id="learnBtn">この結果を再保存</button></div></div>
+<div class="panel"><h2 style="margin-top:0">結果学習</h2><div class="row"><input id="resultUrl" class="url" placeholder="JRA / netkeiba のレース結果URL"><button class="secondary" type="button" data-clear="resultUrl">クリア</button><button class="secondary" id="resultImport">結果取込</button></div><div id="resultStatus"></div><div id="resultAll" class="card hidden" style="margin-top:12px"></div><div style="margin-top:10px"><button class="primary" id="learnBtn">この結果を再保存</button></div></div>
 </section>
 
 <section id="memory" class="hidden">
@@ -82,6 +82,11 @@ table{width:100%;border-collapse:collapse;font-size:12px;min-width:900px}th,td{p
 <p class="notice">馬データ・学習結果・netkeiba馬ID対応表はSupabaseにまとめて保存します。</p>
 <div class="row" style="margin-top:10px"><button class="secondary" id="refreshMemoryBtn">最新状態を更新</button></div>
 <div id="memoryStatus"></div>
+<div class="card" style="margin-top:12px">
+ <div class="rank">🔎 未照合レース確認</div>
+ <button class="secondary" type="button" id="showUnverifiedAuditBtn" onclick="showUnverifiedAuditRaces()">未照合レース名を表示</button>
+ <pre id="unverifiedAuditRaceList" style="white-space:pre-wrap;line-height:1.7;margin:10px 0 0;color:var(--s)">ボタンを押すと、このSafariに保存された分析履歴から未照合レース名を表示します。</pre>
+</div>
 </div>
 </section>
 </div>
@@ -90,9 +95,11 @@ table{width:100%;border-collapse:collapse;font-size:12px;min-width:900px}th,td{p
 const API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-api";
 const JRA_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/jra-import";
 const JRA_META_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-race-meta";
-const RESULT_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/jra-result-import";
+const RESULT_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/jra-result-import-v5";
 const NK_FALLBACK_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-netkeiba-fallback";
+const JOCKEY_HISTORY_TEST_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-jockey-history-test-v2";
 const MEMORY_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-memory-v55";
+const MEMORY_SAVE_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-memory-independent-v1";
 const TRACKER_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-tracker-api";
 const ODDS_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-odds";
 const LEGACY_MEMKEY="keiba_ai_memory_v19";
@@ -103,18 +110,33 @@ async function nkFallback(names,race_url){
  const r=await fetch(NK_FALLBACK_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({names,race_url})});
  const j=await r.json(); if(!r.ok)throw new Error(j.error||"netkeiba再検索エラー"); return j;
 }
+async function jockeyHistoryApi(names,race_url,race_date,jockeys={}){
+ const r=await fetch(JOCKEY_HISTORY_TEST_API,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({names,race_url,race_date,jockeys})});
+ const j=await r.json();if(!r.ok)throw new Error(j.error||"騎手相性用履歴の取得エラー");return j;
+}
 async function memoryApi(action,payload={}){
  const r=await fetch(MEMORY_API,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","Cache-Control":"no-cache"},body:JSON.stringify({action,...payload})});
  const j=await r.json().catch(()=>({error:"学習メモリAPIの応答を読めません"}));
  if(!r.ok)throw new Error(j.error||"学習メモリ通信エラー");
  return j;
 }
-
-async function trackerApi(action,payload={}){
- const r=await fetch(TRACKER_API,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...payload})});
- const j=await r.json().catch(()=>({error:"予想記録APIの応答を読めません"}));
- if(!r.ok)throw new Error(j.error||"予想記録通信エラー");
+async function saveResultMemoryApi(payload={}){
+ const r=await fetch(MEMORY_SAVE_API,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","Cache-Control":"no-cache"},body:JSON.stringify({action:"save_result",...payload})});
+ const j=await r.json().catch(()=>({error:"結果保存APIの応答を読めません"}));
+ if(!r.ok)throw new Error(j.error||"結果保存通信エラー");
  return j;
+}
+
+async function previewTrackerApi(action,payload={}){
+ const url="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-tracker-preview-api";
+ const r=await fetch(url,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...payload})});
+ const j=await r.json().catch(()=>({error:"検証用予想記録APIの応答を読めません"}));
+ if(!r.ok)throw new Error(j.error||"検証用予想記録APIエラー");
+ return j;
+}
+async function trackerApi(action,payload={}){
+ // テスト版の予想保存・結果照合・集計は専用APIへ送り、本番app_idとは分離する。
+ return previewTrackerApi(action,payload);
 }
 
 const VENUE_CODE={"札幌":"01","函館":"02","福島":"03","新潟":"04","東京":"05","中山":"06","中京":"07","京都":"08","阪神":"09","小倉":"10"};
@@ -153,10 +175,14 @@ function inferRaceDistance(j){
  }
  return null;
 }
-function raceDateFromUrl(url){
- let s=String(url||"");for(let i=0;i<3;i++){try{s=decodeURIComponent(s)}catch(_){break}}
- const ms=[...s.matchAll(/(20\d{6})/g)];
- return ms.length?ms[ms.length-1][1]:"";
+function raceDateFromUrl(_url){
+ const values=[raceMeta?.race_date,raceMeta?.date];
+ for(const value of values){
+  const date=String(value??"").replace(/\D/g,"");
+  if(/^20\d{6}$/.test(date))return date;
+ }
+ // レースIDの先頭8桁は開催日ではないため、URLから日付を推測しない。
+ return "";
 }
 function validNetkeibaHistoryForHorse(h,rows){
  const nk=(rows||[]).filter(r=>!r.status), jra=(h.jra_history||[]).filter(r=>!r.status);
@@ -279,6 +305,37 @@ function recordResultAudit(){
   return hit
 }
 function auditStats(){const rows=Object.values(auditLoad()).filter(x=>x&&x.analyzed_at);const v=rows.filter(x=>x.verified);const h=v.filter(x=>x.hit===true || (x.hit==null&&x.trifecta_hit===true)).length;return {analyses:rows.length,verified:v.length,hits:h,rate:v.length?h/v.length*100:0}}
+async function showUnverifiedAuditRaces(){
+ const el=document.getElementById("unverifiedAuditRaceList");
+ const btn=document.getElementById("showUnverifiedAuditBtn");
+ if(!el)return;
+ el.textContent="Supabaseの統合記録を確認中…";
+ if(btn)btn.disabled=true;
+ try{
+  const data=await trackerApi("stats");
+  const rows=Array.isArray(data.unverified_races)?data.unverified_races.slice():[];
+  // Supabaseの学習履歴に名前がない過去レースは、Safari側に保存済みのレース名で補完する。
+  const savedNames=new Map();
+  for(const source of [auditLoad(),careerRaceMapLoad()]){
+   for(const [key,value] of Object.entries(source||{})){
+    const id=(String(key).match(/20\d{10}/)||[])[0];
+    const name=String(value?.race_name||"").trim();
+    if(id&&name&&!savedNames.has(id))savedNames.set(id,name);
+   }
+  }
+  rows.sort((a,b)=>String(a.race_date||a.snapshot_at||"").localeCompare(String(b.race_date||b.snapshot_at||"")));
+  el.textContent=rows.length?rows.map((r,i)=>{
+   const date=String(r.race_date||"").replace(/^([0-9]{4})-([0-9]{2})-([0-9]{2}).*/,"$1/$2/$3");
+   const detail=[r.race_name||savedNames.get(String(r.race_id))||r.course||"レース名不明",date,r.race_no?`${r.race_no}R`:"",r.distance?`${r.distance}m`:""].filter(Boolean).join(" / ");
+   return `${i+1}. ${detail} / ${r.race_id}`;
+  }).join(String.fromCharCode(10)):"Supabaseの統合記録に未照合レースはありません。";
+ }catch(e){
+  el.textContent="未照合レースを取得できませんでした。通信状態を確認して、もう一度押してください。";
+  console.warn("未照合レース確認エラー",e);
+ }finally{
+  if(btn)btn.disabled=false;
+ }
+}
 const CAREER_STATS_KEY="keiba_ai_career_stats_v1";
 const CAREER_RACE_MAP_KEY="keiba_ai_career_race_map_v1";
 function careerStatsLoad(){try{return JSON.parse(localStorage.getItem(CAREER_STATS_KEY)||"{}")||{}}catch{return {}}}
@@ -300,11 +357,18 @@ function mergedCareerStats(){
  const rows=Object.values(m).filter(x=>x&&x.analyzed);
  let analyses=rows.length, verified=rows.filter(x=>x.verified).length, hits=rows.filter(x=>x.verified&&x.hit).length;
  const c=careerStatsLoad();
- // Supabaseのrace_id単位集計を最優先。Safariや別URLへ移っても累積を失わない。
+ // 本番専用集計が返った場合は、それを正として古い混合集計キャッシュを上書きしない。
  const remoteA=Number(memoryStats?.predictions||0), remoteV=Number(memoryStats?.verified_predictions||0), remoteH=Number(memoryStats?.hit_predictions||0);
- analyses=Math.max(analyses,Number(c.analyses||0),remoteA);
- verified=Math.max(verified,Math.min(analyses,Number(c.verified||0)),Math.min(analyses,remoteV));
- hits=Math.max(hits,Math.min(verified,Number(c.hits||0)),Math.min(verified,remoteH));
+ if(memoryStats?.stats_scope==="production"){
+  analyses=remoteA;
+  verified=Math.min(analyses,remoteV);
+  hits=Math.min(verified,remoteH);
+ }else{
+  // 旧API・オフライン時は従来どおりローカル累積値を維持する。
+  analyses=Math.max(analyses,Number(c.analyses||0),remoteA);
+  verified=Math.max(verified,Math.min(analyses,Number(c.verified||0)),Math.min(analyses,remoteV));
+  hits=Math.max(hits,Math.min(verified,Number(c.hits||0)),Math.min(verified,remoteH));
+ }
  const merged={analyses,verified,hits,rate:verified?hits/verified*100:0,updated_at:new Date().toISOString()};
  careerStatsSave(merged);
  return merged;
@@ -471,11 +535,79 @@ function generateTickets(){
  return currentTickets();
 }
 async function savePredictionSnapshot(mode="AI分析"){
- if(!horses.length)return null;evalAll();const tickets=currentTickets(),key=raceKey();
+ if(!horses.length)return null;
+ // 出馬表取込後に非同期で開始した全履歴取得があれば、完了してから保存する。
+ const pending=window.__jockeyHistoryFetchPromise;
+ if(pending)await pending;
+ evalAll();
+ const tickets=currentTickets(),key=raceKey(),raceFieldSize=horses.length;
+ const historyRows=h=>(Array.isArray(h.jockey_history)?h.jockey_history:[]).map(r=>{
+  const fs=Number(r?.field_size),rank=Number(r?.rank),distance=Number(r?.distance);
+  const rid=String(r?.race_id||r?.raceId||"").replace(/\D/g,"");
+  return {
+   date:r?.date||r?.race_date||null,
+   race_id:/^20\d{10}$/.test(rid)?rid:null,
+   venue:r?.venue||r?.course||null,
+   surface:r?.surface||null,
+   distance:Number.isFinite(distance)&&distance>=800&&distance<=4000?distance:null,
+   rank:Number.isInteger(rank)&&rank>=1&&rank<=30?rank:null,
+   field_size:Number.isInteger(fs)&&fs>=2&&fs<=30?fs:null,
+   race_name:r?.race_name||null,
+   going:r?.going||null,
+   last3f:r?.last3f!=null&&Number.isFinite(Number(r.last3f))?Number(r.last3f):null,
+   passage:Array.isArray(r?.passage)?r.passage:null,
+   body_weight:r?.body_weight!=null&&Number.isFinite(Number(r.body_weight))?Number(r.body_weight):null,
+   body_weight_change:r?.body_weight_change!=null&&Number.isFinite(Number(r.body_weight_change))?Number(r.body_weight_change):null,
+   jockey:r?.jockey||r?.rider||r?.jockey_name||null,
+   jockey_raw:r?.jockey_raw||r?.jockey||r?.rider||r?.jockey_name||null,
+   source:r?.source||null
+  };
+ });
  const a=auditLoad();
- const payload={race_url:document.getElementById("raceUrl").value,race_id:raceIdFromUrl(document.getElementById("raceUrl").value),prediction_key:key,source:"KEIBA_AI_Independent_v55",course:document.getElementById("venue").value,race_no:currentRaceNo(),surface:document.getElementById("surface").value,distance:+document.getElementById("distance").value,mode,ticket_count:tickets.length,tickets,ranking:evaluated.map((h,i)=>({rank:i+1,no:h.no,name:h.name,score:+h.score.toFixed(2)}))};
- // 同じレースでもAI分析をやり直したら最新買い目で上書き保存する。
- const res=await trackerApi("save_prediction",payload);a[key]={...(a[key]||{}),remote_saved:true,remote_saved_at:new Date().toISOString()};auditSave(a);return res;
+ const payload={
+  race_url:document.getElementById("raceUrl").value,
+  race_id:raceIdFromUrl(document.getElementById("raceUrl").value),
+  race_date:raceDateFromUrl(document.getElementById("raceUrl").value),
+  prediction_key:key,
+  source:"KEIBA_AI_Independent_v55",
+  course:document.getElementById("venue").value,
+  race_no:currentRaceNo(),
+  surface:document.getElementById("surface").value,
+  distance:+document.getElementById("distance").value,
+  race_field_size:raceFieldSize,
+  race_field_size_source:"imported_entry_roster",
+  race_field_size_verified:raceFieldSize>=2&&raceFieldSize<=30,
+  jockey_capture_status:window.__jockeyHistoryCaptureStatus||"not_started",
+  mode,ticket_count:tickets.length,tickets,
+  ranking:evaluated.map((h,i)=>{
+   const history=historyRows(h);
+   // evalAll後のh.jockeyは騎手評価点（数値）なので、騎手名は元の出走馬データから取得する。
+   const sourceHorse=horses.find(x=>String(x.no)===String(h.no)&&String(x.name)===String(h.name))||h;
+   return {
+    rank:i+1,no:h.no,name:h.name,score:+h.score.toFixed(2),
+    // 既存の計算結果をそのまま保存。確率・順位の再計算や変更はしない。
+    win_probability:Number.isFinite(Number(h.winP))?Number(h.winP):null,
+    win_probability_rank:Number.isFinite(Number(h.probabilityRankV337))?Number(h.probabilityRankV337):null,
+    place_probability:Number.isFinite(Number(h.place))?Number(h.place):null,
+    place_probability_rank:Number.isFinite(Number(h.placeProbabilityRankV337))?Number(h.placeProbabilityRankV337):null,
+    current_jockey:sourceHorse.jockey||null,
+    current_field_size:raceFieldSize,
+    jockey_history_loaded:h.jockey_history_loaded===true,
+    jockey_history_status:h.jockey_history_loaded===true?"complete":(h.jockey_history_error?"error":"incomplete"),
+    jockey_history_count:history.length,
+    jockey_history_valid_headcount_count:history.filter(r=>r.field_size!==null).length,
+    jockey_history:history,
+    jockey_full_history_score:h.jockeyFullHistoryScoreV1==null?null:(Number.isFinite(Number(h.jockeyFullHistoryScoreV1))?Number(h.jockeyFullHistoryScoreV1):null),
+    jockey_full_history_samples:h.jockeyFullHistorySamplesV1==null?null:(Number.isFinite(Number(h.jockeyFullHistorySamplesV1))?Number(h.jockeyFullHistorySamplesV1):null),
+    jockey_full_history_matched:h.jockeyFullHistoryMatchedV1==null?null:(Number.isFinite(Number(h.jockeyFullHistoryMatchedV1))?Number(h.jockeyFullHistoryMatchedV1):null),
+    jockey_full_history_raw_score:h.jockeyFullHistoryRawScoreV1==null?null:(Number.isFinite(Number(h.jockeyFullHistoryRawScoreV1))?Number(h.jockeyFullHistoryRawScoreV1):null)
+   };
+  })
+ };
+ // 本番の予想記録APIへ保存し、結果照合・集計で共通利用する。
+ const res=await trackerApi("save_prediction",payload);
+ a[key]={...(a[key]||{}),remote_saved:true,remote_saved_at:new Date().toISOString()};
+ auditSave(a);return res;
 }
 function normalizeActualRows(rows){const byName=new Map(horses.map(h=>[String(h.name).trim(),+h.no]));return (Array.isArray(rows)?rows:[]).map((x,i)=>({rank:+x.rank||i+1,no:byName.get(String(x.name||"").trim())||+x.no||0,name:String(x.name||"").trim()})).filter(x=>x.name).sort((a,b)=>a.rank-b.rank)}
 function renderAllResult(){const box=document.getElementById("resultAll");if(!box)return;if(!actual.length){box.classList.add("hidden");box.innerHTML="";return}box.classList.remove("hidden");box.innerHTML=`<div class="rank">全頭結果 ${actual.length}頭</div><div class="hist">${actual.map(x=>`<div class="hist-row" style="grid-template-columns:52px 52px 1fr"><b>${x.rank}着</b><span>${x.no}番</span><span>${x.name}</span></div>`).join("")}</div>`}
@@ -562,7 +694,7 @@ async function jraResultImport(url){
    if(!r.ok)throw new Error(j.error||"JRA結果取込エラー");
    return j;
 }
-async function saveCurrentResult({learnModel=false}={}){
+async function saveCurrentResult(){
    if(!actual.length)throw new Error("先に結果を取り込んでください。");
    evalAll();
    const payload={
@@ -576,19 +708,13 @@ async function saveCurrentResult({learnModel=false}={}){
        distance:+document.getElementById("distance").value,
        going:document.getElementById("going").value
     },
-     predictions:evaluated.map(h=>({no:h.no,name:h.name,score:h.score,speed:h.speed,last3f:h.last3f,course:h.course,distance:h.distance,jockey:h.jockey||75,blood:h.blood||75,trainer:h.trainer||75,condition:h.condition||72})),
+     predictions:evaluated.map(h=>({no:h.no,name:h.name,score:h.score,speed:h.speed,last3f:h.last3f,course:h.course,distance:h.distance,jockey:Number.isFinite(+h.jockeyFullHistoryScoreV1)?+h.jockeyFullHistoryScoreV1:65,blood:h.blood||75,trainer:h.trainer||75,condition:h.condition||72})),
      actual_result:actual
   };
-   const mem=await memoryApi("save_result",payload);
-   let sample=null;
-   if(learnModel && !mem.already_saved){
-     const j=await api("learn_result",payload);
-     weights=j.weights||weights;
-     sample=j.sample_count;
-  }
+   const mem=await saveResultMemoryApi(payload);
    try{localStorage.setItem("keiba_last_result_saved_v1",JSON.stringify({race_name:payload.race_name,result_url:payload.result_url,actual,saved_at:new Date().toISOString()}))}catch{}
    await refreshMemoryStats(false);
-   return {memory:mem,sample_count:sample};
+   return {memory:mem};
 }
 const n=(v,d=75)=>Number.isFinite(+v)?+v:d,cl=(x,a,b)=>Math.max(a,Math.min(b,x));
 function status(id,msg,err=false){document.getElementById(id).innerHTML=`<div class="status ${err?"err":"ok"}">${msg}</div>`}
@@ -673,8 +799,7 @@ function historyBeforeTargetRace(rows){
  const url=String(document.getElementById("raceUrl")?.value||"");
  let target="";
  try{if(typeof raceDateFromUrl==="function")target=String(raceDateFromUrl(url)||"").replace(/\D/g,"")}catch(_){}
- if(!/^20\d{6}$/.test(target)){const ms=[...url.matchAll(/(20\d{6})/g)];target=ms.length?ms[ms.length-1][1]:"";}
- if(!target)return Array.isArray(rows)?rows:[];
+ if(!/^20\d{6}$/.test(target))return Array.isArray(rows)?rows:[];
  const year=+target.slice(0,4);
  const key=v=>{
   const s=String(v??"").normalize("NFKC").trim();
@@ -733,7 +858,7 @@ function renderHorses(){
   const issueHtml=q.issues.length
     ? `<div class="status ${q.score>=85?"":"bad"}" style="margin-top:8px"><b>データ品質：${q.label} ${q.score}%</b><br>${q.issues.map(x=>`${String(x.date).slice(5)}：${x.missing.join("・")}欠損`).join("<br>")}<br><span class="small">JRAで補完できない欠損項目だけ指数計算から除外します。</span></div>`
     : `<div class="status ok" style="margin-top:8px"><b>データ品質：${filled?"JRA補完後 ":""}完全 100%</b></div>`;
-  d.innerHTML=`<div class="rank">${h.no} ${h.name}</div><div class="small">${h.sex_age||""} / ${(()=>{const w=Number(h.__currentBodyWeightV370??h.body_weight??h.weight);const p=Number(h.last_body_weight);if(!Number.isFinite(w)||w<300||w>700)return "馬体重 未発表";if(!Number.isFinite(p)||p<300||p>700)return `馬体重 ${Math.round(w)}kg（前走比—）`;const d=Math.round(w-p);return `馬体重 ${Math.round(w)}kg（前走比 ${d>0?"+":""}${d}kg）`})()}　${h.jockey||""}</div><div class="small">脚質推定：${h.style||""}　父：${h.sire||"—"}　母：${h.dam||"—"}　母父：${h.damsire||"—"}</div><div class="small">騎手相性：${h.jockey_combo||"JRA前4走コンビ成績を反映"}</div><div style="margin-top:6px"><span class="badge good">${source}</span><span class="badge">品質 ${q.score}%</span></div><div class="small" style="margin-top:5px">主データ：${source}${filled?` / JRA補完 ${h.jraFillCount}項目`:""}</div>${issueHtml}<div class="grid" style="margin-top:8px"><div class="metric"><span>近走</span><b>${sc?.speed?.toFixed?.(1)||"—"}</b></div><div class="metric"><span>上がり</span><b>${sc?.last3f?.toFixed?.(1)||"—"}</b></div><div class="metric"><span>距離適性</span><b>${sc?.distance?.toFixed?.(1)||"—"}</b></div><div class="metric"><span>コース適性</span><b>${sc?.course?.toFixed?.(1)||"—"}</b></div></div><div class="hist">${rows.map(r=>`<div class="hist-row"><span>${String(r.date||"").slice(5)}</span><span>${r.venue||"⚠"}</span><span>${r.surface||""}${r.distance||""}</span><span>${r.rank?`${r.rank}着`:r.status||"—"}</span><span>${Number(r.field_size)>=2&&Number(r.field_size)<=30?`${Number(r.field_size)}頭`:"頭数—"}</span><span>${r.going||""} 上り ${Number.isFinite(+r.last3f)?(+r.last3f).toFixed(1):"—"}</span></div>`).join("")}</div>`;
+  d.innerHTML=`<div class="rank">${h.no} ${h.name}</div><div class="small">${h.sex_age||h.sexage||h.sexAge||((h.sex&&h.age)?String(h.sex)+String(h.age):"")} / ${(()=>{const w=Number(h.__currentBodyWeightV370??h.body_weight??h.weight);const p=Number(h.last_body_weight);if(!Number.isFinite(w)||w<300||w>700)return "馬体重 未発表";if(!Number.isFinite(p)||p<300||p>700)return `馬体重 ${Math.round(w)}kg（前走比—）`;const d=Math.round(w-p);return `馬体重 ${Math.round(w)}kg（前走比 ${d>0?"+":""}${d}kg）`})()}　${h.jockey||""}</div><div class="small">脚質推定：${h.style||""}　父：${h.sire||"—"}　母：${h.dam||"—"}　母父：${h.damsire||"—"}</div><div class="small">騎手相性：${(()=>{const rows=Array.isArray(h.jockey_history)?h.jockey_history:[];if(!rows.length)return "全履歴 未取得";const v=jockeyFullHistoryComboScore(h);return `全履歴 ${v.toFixed(1)}点・当馬×現騎手 ${h.jockeyFullHistoryMatchedV1}件（頭数確認済み ${h.jockeyFullHistorySamplesV1}件を評価）`})()}</div>${h.name==="チェルヴィニア"?`<div class="small">照合確認：現騎手「${h.jockey||"未設定"}」 / 履歴内騎手名「${[...new Set((h.jockey_history||[]).map(r=>String(r.jockey||"").trim()).filter(Boolean))].join("・")||"記録なし"}」</div>`:""}<div style="margin-top:6px"><span class="badge good">${source}</span><span class="badge">品質 ${q.score}%</span></div><div class="small" style="margin-top:5px">主データ：${source}${filled?` / JRA補完 ${h.jraFillCount}項目`:""}</div>${issueHtml}<div class="grid" style="margin-top:8px"><div class="metric"><span>近走</span><b>${sc?.speed?.toFixed?.(1)||"—"}</b></div><div class="metric"><span>上がり</span><b>${sc?.last3f?.toFixed?.(1)||"—"}</b></div><div class="metric"><span>距離適性</span><b>${sc?.distance?.toFixed?.(1)||"—"}</b></div><div class="metric"><span>コース適性</span><b>${sc?.course?.toFixed?.(1)||"—"}</b></div></div><div class="hist">${rows.map(r=>`<div class="hist-row"><span>${String(r.date||"").slice(5)}</span><span>${r.venue||"⚠"}</span><span>${r.surface||""}${r.distance||""}</span><span>${r.rank?`${r.rank}着`:r.status||"—"}</span><span>${Number(r.field_size)>=2&&Number(r.field_size)<=30?`${Number(r.field_size)}頭`:"頭数—"}</span><span>${r.going||""} 上り ${Number.isFinite(+r.last3f)?(+r.last3f).toFixed(1):"—"}</span></div>`).join("")}</div>`;
   fragment.appendChild(d);
  });
  root.replaceChildren(fragment);
@@ -771,17 +896,71 @@ function renderPaceReason(){
 }
 document.getElementById("pace").addEventListener("change",()=>{renderPaceReason();if(horses.length)evalAll()});
 function jockeyComboScore(h){
- const name=String(h.jockey||"").trim();if(!name)return 55;const rows=(h.jra_history||[]).filter(r=>String(r.jockey||"").replace(/\s+/g,"").includes(name.replace(/\s+/g,""))&&r.rank);if(!rows.length)return 62;const vals=rows.map(r=>cl(105-(+r.rank-1)*8,20,100));return vals.reduce((a,b)=>a+b,0)/vals.length;
+ const name=String(h.jockey||"").trim();if(!name){h.jockeyComboSamples=0;return 55;}const rows=(h.jra_history||[]).filter(r=>String(r.jockey||"").replace(/\s+/g,"").includes(name.replace(/\s+/g,""))&&r.rank);h.jockeyComboSamples=rows.length;if(!rows.length)return 62;const vals=rows.map(r=>cl(105-(+r.rank-1)*8,20,100));return vals.reduce((a,b)=>a+b,0)/vals.length;
+}
+function jockeyFullHistoryComboScore(h){
+ const jockeyKey=typeof window.__keibaJockeyKey==='function'
+  ?window.__keibaJockeyKey
+  :v=>String(v??"").normalize("NFKC").replace(/[\s　.．・･]/g,"").replace(/^[△▲☆★◇]/,"");
+ const same=typeof window.__keibaJockeySame==='function'
+  ?window.__keibaJockeySame
+  :(a,b)=>jockeyKey(a)===jockeyKey(b);
+ const name=jockeyKey(h.jockey);
+ const history=Array.isArray(h.jockey_history)?h.jockey_history:[];
+ const historyNames=history.map(r=>r?.jockey||r?.rider||r?.jockey_name||r?.rider_name||'');
+ const matched=name?history.filter(r=>same(h.jockey,r?.jockey||r?.rider||r?.jockey_name||r?.rider_name||'',historyNames)&&Number.isFinite(+r.rank)&&+r.rank>0):[];
+ const rows=matched.filter(r=>{
+  const rank=Number(r.rank),field=Number(r.field_size);
+  return Number.isInteger(rank)&&Number.isInteger(field)&&field>=2&&field<=30&&rank<=field;
+ });
+ h.jockeyFullHistoryMatchedV1=matched.length;
+ h.jockeyFullHistorySamplesV1=rows.length;
+ if(!rows.length){
+  h.jockeyFullHistoryScoreV1=65;
+  h.jockeyFullHistoryRawScoreV1=null;
+  h.jockeyFullHistoryReliabilityV1=0;
+  h.jockeyFullHistoryAdjustedScoreV1=65;
+  h.jockeyFullHistoryExpectedPodiumRateV1=null;
+  h.jockeyFullHistoryRelativeFinishV1=null;
+  h.jockeyFullHistoryPodiumRateV1=null;
+  h.jockeyFullHistoryConsistencyPenaltyV1=null;
+  return 65;
+ }
+ const results=rows.map(r=>{
+  const rank=Number(r.rank),field=Number(r.field_size);
+  return {relative:(field-rank)/(field-1)*100,podium:rank<=3?1:0,expectedPodium:Math.min(3,field)/field};
+ });
+ const mean=results.reduce((s,x)=>s+x.relative,0)/results.length;
+ const podiumRate=results.reduce((s,x)=>s+x.podium,0)/results.length;
+ const expectedPodium=results.reduce((s,x)=>s+x.expectedPodium,0)/results.length;
+ const variance=results.length>1?results.reduce((s,x)=>s+(x.relative-mean)**2,0)/results.length:0;
+ const consistencyPenalty=Math.min(8,Math.sqrt(variance)*.08);
+ const rawScore=65+(mean-50)*.70+(podiumRate-expectedPodium)*20-consistencyPenalty;
+ // 少数サンプルの過大評価を抑える信頼度補正。n/(n+5)で中立値65へ縮約する。
+ // 元の実績点は診断用に保持し、騎手相性として使う点数だけを補正する。
+ const reliability=rows.length/(rows.length+5);
+ const adjustedScore=65+(rawScore-65)*reliability;
+ const score=cl(adjustedScore,20,100);
+ h.jockeyFullHistoryReliabilityV1=Number(reliability.toFixed(3));
+ h.jockeyFullHistoryAdjustedScoreV1=Number(adjustedScore.toFixed(1));
+ h.jockeyFullHistoryRawScoreV1=Number(rawScore.toFixed(1));
+ h.jockeyFullHistoryScoreV1=score;
+ h.jockeyFullHistoryRelativeFinishV1=Number(mean.toFixed(1));
+ h.jockeyFullHistoryPodiumRateV1=Number((podiumRate*100).toFixed(1));
+ h.jockeyFullHistoryExpectedPodiumRateV1=Number((expectedPodium*100).toFixed(1));
+ h.jockeyFullHistoryConsistencyPenaltyV1=Number(consistencyPenalty.toFixed(1));
+ return score;
 }
 function bloodScore(h){const s=[h.sire,h.dam,h.damsire].filter(Boolean).length;return s>=3?80:s===2?72:s===1?64:55}
 function evalAll(){
  renderPaceReason();const venue=document.getElementById("venue").value,dist=+document.getElementById("distance").value,surface=document.getElementById("surface").value,going=document.getElementById("going").value,pace=document.getElementById("pace").value==="自動"?(raceMeta.autoPace||"ミドル"):document.getElementById("pace").value;
  evaluated=horses.map(h=>{
   const freshScore=scoreLocalHistory(h.histScores?.rows||h.history||h.jra_history||[]);const sc={...(h.histScores||{}),...(freshScore||{})};const q=dataQuality(h);const qualityFactor=cl(q.score/100,.55,1);const jockey=jockeyComboScore(h),blood=bloodScore(h),trainer=n(h.trainer_score,70),condition=n(h.condition_score,72),memory=legacyBonus(h);
-  let base=sc.speed*weights.speed+sc.last3f*weights.last3f+sc.course*weights.course+sc.distance*weights.distance+jockey*weights.jockey+blood*weights.blood+trainer*weights.trainer+condition*weights.condition;
+  const abilityWeightTotal=weights.speed+weights.last3f+weights.course+weights.distance+weights.blood+weights.trainer+weights.condition;
+  let base=(sc.speed*weights.speed+sc.last3f*weights.last3f+sc.course*weights.course+sc.distance*weights.distance+blood*weights.blood+trainer*weights.trainer+condition*weights.condition)/Math.max(.0001,abilityWeightTotal);
   base=base*qualityFactor + memory;const style=h.style||inferStyleFromJra(h);let paceAdj=0;if(pace==="ハイ")paceAdj=style==="差"||style==="追"?4:style==="逃"?-3:0;if(pace==="スロー")paceAdj=style==="逃"||style==="先"?3:style==="追"?-2:0;
   let goingAdj=0;const hist=activeHistory(h).filter(r=>r.going===going&&r.rank);if(hist.length){const av=hist.reduce((a,r)=>a+(+r.rank),0)/hist.length;goingAdj=cl(5-av,-4,4)}
-  const win=winOddsFor(h),pop=winPopularityFor(h);const marketProb=win?100/win:0;let marketAdj=0;if(marketProb)marketAdj=cl((marketProb-10)*.06,-1.2,1.8);const score=cl(base+paceAdj+goingAdj+marketAdj,0,100);const winP=cl((score-55)*.55 + (marketProb?marketProb*.22:0),3,42),place=cl(winP*2.65+3,10,82);const fair=winP?100/winP:null,valueIndex=win&&fair?win/fair:1;return {...h,score,baseScore:base,speed:sc.speed,last3f:sc.last3f,distance:sc.distance,course:sc.course,jockey,blood,trainer,condition,winP,place,winOdds:win,popularity:pop,valueIndex,quality:q.score};
+  const win=winOddsFor(h),pop=winPopularityFor(h);const marketProb=win?100/win:0;const score=cl(base+paceAdj+goingAdj,0,100);const winP=cl((score-55)*.55 + (marketProb?marketProb*.22:0),3,42),place=cl(winP*2.65+3,10,82);const fair=winP?100/winP:null,valueIndex=win&&fair?win/fair:1;return {...h,score,baseScore:base,speed:sc.speed,last3f:sc.last3f,distance:sc.distance,course:sc.course,jockey,blood,trainer,condition,winP,place,winOdds:win,popularity:pop,valueIndex,quality:q.score};
  }).sort((a,b)=>b.score-a.score);
  renderAnalysis();return evaluated;
 }
@@ -790,7 +969,7 @@ function renderAnalysis(){
  document.getElementById("raceLabel").textContent=`${document.getElementById("raceName").value}｜${venue} ${surface}${dist}m ${going}`;
  document.getElementById("courseProfile").innerHTML=`<b>コース・馬場補正：</b> ${venue} ${surface}${dist}m・${raceMeta.turn||"左"}<br>JRA実データ：${raceMeta.turn||"左"}回り・坂と長い直線の持続力を考慮<br>有効ウェイト上位：近走 ${(weights.speed*100).toFixed(1)}% / 上がり ${(weights.last3f*100).toFixed(1)}% / コース ${(weights.course*100).toFixed(1)}%`;
  const nk=horses.filter(h=>h.histScores?.available).length,jra=horses.filter(h=>(h.jra_history||[]).length).length,mem=horses.filter(h=>h.legacyMemory).length,blood=horses.filter(h=>h.sire||h.dam||h.damsire).length,complete=horses.filter(h=>dataQuality(h).score===100).length,fill=horses.reduce((a,h)=>a+(h.jraFillCount||0),0),winN=horses.filter(h=>winOddsFor(h)).length,wideN=Object.keys(oddsCache?.wide||{}).length,trioN=Object.keys(oddsCache?.trio||{}).length;
- document.getElementById("evidence").innerHTML=`<b>分析根拠</b><br><br>主評価：netkeiba5走 ${nk}/${horses.length}頭<br><br>JRA4走照合：${jra}/${horses.length}頭 / JRA補完 ${fill}項目<br><br>学習メモリ：${mem}/${horses.length}頭<br><br>血統：${blood}/${horses.length}頭<br><br>コース：JRA実データ / 馬場：手動変更可<br><br>データ品質：完全 ${complete}頭 / 欠損あり ${horses.length-complete}頭<br><br>ペース：${pace}を適用（自動判定 ${raceMeta.autoPace||"ミドル"}）<br><br>騎手：現騎手×当馬のJRA前4走コンビ成績を反映<br><br>オッズ：単勝 ${winN}頭・ワイド ${wideN}点・3連複 ${trioN}点反映<br><br><span class="small">netkeiba5走を主評価し、同日・同距離のJRA4走で空欄だけ補完。残る欠損だけ該当評価軸から除外します。</span>`;
+ document.getElementById("evidence").innerHTML=`<b>分析根拠</b><br><br>主評価：netkeiba5走 ${nk}/${horses.length}頭<br><br>JRA4走照合：${jra}/${horses.length}頭 / JRA補完 ${fill}項目<br><br>学習メモリ：${mem}/${horses.length}頭<br><br>血統：${blood}/${horses.length}頭<br><br>コース：JRA実データ / 馬場：手動変更可<br><br>データ品質：完全 ${complete}頭 / 欠損あり ${horses.length-complete}頭<br><br>ペース：${pace}を適用（自動判定 ${raceMeta.autoPace||"ミドル"}）<br><br>騎手：全履歴の現騎手×当馬成績を1着率・3着内率の補正に使用（AI順位には不使用）<br><br>オッズ：単勝 ${winN}頭・ワイド ${wideN}点・3連複 ${trioN}点反映<br><br><span class="small">netkeiba5走を主評価し、同日・同距離のJRA4走で空欄だけ補完。残る欠損だけ該当評価軸から除外します。</span>`;
  const mark=i=>i===0?"◎":i===1?"○":i===2?"▲":i===3?"△":"";
  if(typeof window.__renderRankingV345==="function"){
    window.__renderRankingV345(Array.isArray(evaluated)?evaluated:[]);
@@ -826,9 +1005,11 @@ document.getElementById("importRace").onclick=async()=>{
     if(inferredDistance)[...document.getElementById("distance").options].forEach(o=>o.selected=+o.value===+inferredDistance);
     if(j.meta?.going)[...document.getElementById("going").options].forEach(o=>o.selected=o.value===j.meta.going);
     await loadMemoryForHorses();
-    renderHorses(); renderPaceReason();
-    // 出馬表取込後にnetkeiba過去5走を自動取得。ボタン操作は不要。
+    // 出馬表の初回表示前にnetkeiba過去5走を取得する。
+    // 先にrenderHorses()するとJRA前4走だけの中間状態が表示されるため、
+    // 履歴取得完了後のrenderHorses()に初回描画を一本化する。
     await loadNetkeibaHistories({silent:true});
+    renderPaceReason();
     // 出馬表取込時点で実オッズも自動取得。AI分析時には再取得して直前値へ更新する。
     try{await oddsApi({force:true})}catch(e){console.warn("odds auto",e)}
     evalAll();
@@ -845,16 +1026,28 @@ document.getElementById("importRace").onclick=async()=>{
 async function loadNetkeibaHistories({silent=false,force=false}={}){
  if(!horses.length){if(!silent)status("histStatus","先にJRA出馬表を取り込んでください。",true);return {ok:0,total:0}}
  const already=horses.filter(h=>(h.history||[]).length).length;
- if(!force && already===horses.length){
-   document.getElementById("histCount").textContent=`netkeiba ${already}/${horses.length}頭 / JRA照合 ${horses.filter(h=>(h.jra_history||[]).length).length}頭`;
+ const jockeyReady=horses.every(h=>h.jockey_history_loaded===true);
+ if(!force && already===horses.length && jockeyReady){
+   document.getElementById("histCount").textContent=`netkeiba ${already}/${horses.length}頭 / JRA照合 ${horses.filter(h=>(h.jra_history||[]).length).length}頭 / 騎手相性用全履歴 ${horses.filter(h=>h.jockey_history_loaded).length}/${horses.length}頭`;
    return {ok:already,total:horses.length};
  }
  try{
   if(!silent)status("histStatus","netkeiba5走を取得中…");
-  const j=await nkFallback(horses.map(h=>h.name),document.getElementById("raceUrl").value);
-  const map=new Map((j.rows||[]).map(x=>[String(x.name||x.horse_name||"").trim(),x]));let ok=0,rejected=0;
+  const raceUrl=document.getElementById("raceUrl").value;
+  const names=horses.map(h=>h.name);
+  const [j,jockeyResult]=await Promise.all([
+    nkFallback(names,raceUrl),
+    jockeyHistoryApi(names,raceUrl,raceMeta?.race_date||"",Object.fromEntries(horses.map(h=>[h.name,h.jockey||h.rider||""]))).catch(e=>({rows:[],error:String(e?.message||e)}))
+  ]);
+  const map=new Map((j.rows||[]).map(x=>[String(x.name||x.horse_name||"").trim(),x]));
+  const jockeyMap=new Map((jockeyResult.rows||[]).map(x=>[String(x.name||x.horse_name||"").trim(),x]));
+  let ok=0,rejected=0;
   horses.forEach(h=>{
-    const r=map.get(String(h.name).trim());const rows=r?.history||r?.rows||[];
+    const jr=jockeyMap.get(String(h.name).trim());
+    h.jockey_history=Array.isArray(jr?.history)?jr.history:[];
+    h.jockey_history_loaded=jr?.available===true&&h.jockey_history.length>0;
+    h.jockey_history_error=h.jockey_history_loaded?"":String(jr?.error||jockeyResult?.error||"全履歴を取得できませんでした");
+    const r=map.get(String(h.name).trim());const fallbackRows=r?.history||r?.rows||[];const rows=jr?.available&&Array.isArray(jr.history)&&jr.history.length?jr.history.slice(0,5):fallbackRows;
     h.netkeibaRejected=false;
     if(rows.length&&validNetkeibaHistoryForHorse(h,rows)){
       h.history=historyBeforeTargetRace(rows).slice(0,5);h.histScores=scoreLocalHistory(h.history);h.histScores.available=true;mergeNetkeibaWithJra(h);ok++;
@@ -862,8 +1055,12 @@ async function loadNetkeibaHistories({silent=false,force=false}={}){
       h.history=[];h.histScores=null;if(rows.length){h.netkeibaRejected=true;rejected++}
     }
   });
-  document.getElementById("histCount").textContent=`netkeiba ${ok}/${horses.length}頭 / JRA照合 ${horses.filter(h=>(h.jra_history||[]).length).length}頭${rejected?` / 同名別馬疑い ${rejected}頭除外`:""}`;
-  renderHorses();evalAll();if(!silent)status("histStatus",`netkeiba5走 ${ok}/${horses.length}頭を取得。${rejected?`同名別馬疑い ${rejected}頭はJRA前4走へ切替。`:""}JRA4走は照合・欠損補完だけに使用します。`);return {ok,total:horses.length};
+  const jockeyLoaded=horses.filter(h=>h.jockey_history_loaded===true).length;
+  const jockeyRuns=horses.reduce((n,h)=>n+(Array.isArray(h.jockey_history)?h.jockey_history.length:0),0);
+  const jockeyMissing=horses.filter(h=>!h.jockey_history_loaded);
+  const jockeyMissingText=jockeyMissing.length?` / 未取得 ${jockeyMissing.length}頭（${jockeyMissing.slice(0,4).map(h=>`${h.name}: ${h.jockey_history_error}`).join("、")}${jockeyMissing.length>4?`、ほか${jockeyMissing.length-4}頭`:""}）`:"";
+  document.getElementById("histCount").textContent=`netkeiba ${ok}/${horses.length}頭 / JRA照合 ${horses.filter(h=>(h.jra_history||[]).length).length}頭 / 騎手相性用全履歴 ${jockeyLoaded}/${horses.length}頭・計${jockeyRuns}走${jockeyMissingText}${rejected?` / 同名別馬疑い ${rejected}頭除外`:""}`;
+  renderHorses();evalAll();if(!silent)status("histStatus",`netkeiba5走 ${ok}/${horses.length}頭、騎手相性用全履歴 ${jockeyLoaded}/${horses.length}頭・計${jockeyRuns}走を取得。${jockeyMissingText}${rejected?`同名別馬疑い ${rejected}頭はJRA前4走へ切替。`:""}JRA4走は照合・欠損補完だけに使用します。`);return {ok,total:horses.length};
  }catch(e){if(!silent)status("histStatus",e.message||String(e),true);return {ok:0,total:horses.length}}
 }
 document.getElementById("importHist").onclick=()=>loadNetkeibaHistories({silent:false,force:true});
@@ -878,21 +1075,29 @@ document.getElementById("make").onclick=async()=>{
 document.getElementById("resultImport").onclick=async()=>{
   try{
     const url=document.getElementById("resultUrl").value.trim();
-    if(!url)return status("resultStatus","JRAのレース結果URLを入れてください。",true);
+    const source=/netkeiba\\.com/i.test(url)?"netkeiba":"JRA";
+    if(!url)return status("resultStatus","JRAまたはnetkeibaのレース結果URLを入れてください。",true);
     const entryId=raceIdFromUrl(document.getElementById("raceUrl").value), resultId=raceIdFromUrl(url);
     if(entryId&&resultId&&entryId!==resultId)throw new Error("出馬表と結果URLが別レースです。結果は保存しません。");
-    status("resultStatus","JRA結果を取得中…");
+    status("resultStatus",`${source}結果を取得中…`);
     const j=await jraResultImport(url);
+    if(j?.ok===false)throw new Error(j.error||`${source}結果を取得できませんでした。`);
     actual=normalizeActualRows(j.result||[]);
-    if(!actual.length)throw new Error("結果データを取得できませんでした。");
+    if(!actual.length)throw new Error(`${source}の結果データを取得できませんでした。URLとレースIDを確認してください。`);
     renderAllResult();
-    status("resultStatus",`結果 ${actual.length}頭を取得。全頭を学習メモリへ自動保存中…`);
-    const saved=await saveCurrentResult({learnModel:false});
+    status("resultStatus",`${j.source||source}結果 ${actual.length}頭を取得。検証用スナップショットを照合中…`);
+    const saved=await saveCurrentResult();
     const localHit=recordResultAudit();
     // 古いサーバー側買い目が残っていても、直前のAI買い目を再保存してから照合する。
     try{await savePredictionSnapshot("結果照合前・最新買い目同期")}catch(_){ }
     mergedCareerStats();
-    let settled=null;try{settled=await trackerApi("settle_prediction",{race_url:document.getElementById("raceUrl").value,race_id:raceIdFromUrl(document.getElementById("raceUrl").value),prediction_key:raceKey(),result_url:url,actual_result:actual})}catch(_){ }
+    const actualNos=new Set(actual.map(x=>Number(x.no)));
+    const missingRoster=horses.filter(h=>!actualNos.has(Number(h.no))).map(h=>({no:Number(h.no),name:String(h.name||"").trim()}));
+    const cancelCount=Number(j.cancelled_count||0);
+    let settled=null;
+    if(missingRoster.length===cancelCount){
+      try{settled=await trackerApi("settle_prediction",{race_url:document.getElementById("raceUrl").value,race_id:raceIdFromUrl(document.getElementById("raceUrl").value),prediction_key:raceKey(),result_url:url,actual_result:actual,cancelled_horses:missingRoster})}catch(_){ }
+    }
     await loadMemoryForHorses();await refreshMemoryStats(false);
     const top3=actual.slice(0,3).map(x=>`${x.rank}着 ${x.no}番 ${x.name}`).join("<br>");
     const analyzed=!!auditLoad()[raceKey()]?.analyzed_at || !!settled?.settled;
@@ -900,14 +1105,14 @@ document.getElementById("resultImport").onclick=async()=>{
     const hit=!!localHit || !!(settled?.settled && settled.hit);
     const combo=actual.slice(0,3).map(x=>+x.no).sort((a,b)=>a-b).join("-");
     const chk=analyzed?`AI分析照合済み・${hit?"的中":"不的中"}`:"AI分析記録なし";
-    status("resultStatus",`結果取得・全頭自動保存完了<br>${top3}<br>${chk}`);
+    status("resultStatus",`${j.source||source}結果取得・検証用記録の照合完了<br>${top3}<br>${chk}`);
   }catch(e){
     status("resultStatus",e.message||String(e),true);
   }
 }
 document.getElementById("learnBtn").onclick=async()=>{
   try{
-    const saved=await saveCurrentResult({learnModel:false});
+    const saved=await saveCurrentResult();
     await loadMemoryForHorses();await refreshMemoryStats(false);renderAllResult();status("resultStatus",saved.memory?.already_saved?"この結果は保存済みです。内容を再確認しました。":"結果を再保存しました。");
   }catch(e){
     status("resultStatus",e.message||String(e),true);
