@@ -104,6 +104,10 @@ Deno.serve(async (request: Request) => {
         mode: body.mode || "AI分析",
         ticket_count: Number(body.ticket_count) || 0,
         tickets: Array.isArray(body.tickets) ? body.tickets : [],
+        result_top3: null,
+        hit: null,
+        miss_type: null,
+        settled_at: null,
         ranking,
         odds: {
           ...(body.odds && typeof body.odds === "object" ? body.odds : {}),
