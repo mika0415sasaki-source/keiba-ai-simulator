@@ -1073,6 +1073,10 @@ document.getElementById("make").onclick=async()=>{
  catch(e){document.getElementById("ticket").innerHTML=`<div class="status err">${e.message||String(e)}</div>`}
 };
 document.getElementById("resultImport").onclick=async()=>{
+  const learnButton=document.getElementById("learnBtn");
+  actual=[];
+  renderAllResult();
+  if(learnButton)learnButton.disabled=true;
   try{
     const url=document.getElementById("resultUrl").value.trim();
     const source=/netkeiba\\.com/i.test(url)?"netkeiba":"JRA";
@@ -1082,8 +1086,10 @@ document.getElementById("resultImport").onclick=async()=>{
     status("resultStatus",`${source}結果を取得中…`);
     const j=await jraResultImport(url);
     if(j?.ok===false)throw new Error(j.error||`${source}結果を取得できませんでした。`);
+    if(entryId&&j?.race_id&&entryId!==String(j.race_id))throw new Error("取得した結果のレースIDが出馬表と一致しません。結果は保存しません。");
     actual=normalizeActualRows(j.result||[]);
     if(!actual.length)throw new Error(`${source}の結果データを取得できませんでした。URLとレースIDを確認してください。`);
+    if(learnButton)learnButton.disabled=false;
     renderAllResult();
     status("resultStatus",`${j.source||source}結果 ${actual.length}頭を取得。検証用スナップショットを照合中…`);
     const saved=await saveCurrentResult();
@@ -1110,6 +1116,7 @@ document.getElementById("resultImport").onclick=async()=>{
     status("resultStatus",e.message||String(e),true);
   }
 }
+document.getElementById("learnBtn").disabled=true;
 document.getElementById("learnBtn").onclick=async()=>{
   try{
     const saved=await saveCurrentResult();
