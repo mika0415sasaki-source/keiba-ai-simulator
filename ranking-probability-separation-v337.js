@@ -94,7 +94,7 @@
         out.push({score:clamp(50+diff*30,25,75),weight:w});
       });
     });
-    if(!out.length)return 65;
+    if(!out.length)return null;
     const den=out.reduce((s,x)=>s+x.weight,0)||1;
     return clamp(out.reduce((s,x)=>s+x.score*x.weight,0)/den,25,75);
   };
@@ -112,15 +112,15 @@
     const rows=activeRows(arr);
     rows.forEach(h=>{
       if(h?.rankingProbabilitySeparationV337)return;
-      const before=Number(h?.score),adj=marketAdjustment(h);
+      const before=Number(h?.score),adj=0;
       if(Number.isFinite(before)){
         h.scoreBeforeMarketV337=before;
-        h.marketScoreAdjustmentV337=adj;
+        h.marketScoreAdjustmentV337=0;
         const raceStrength=recentRaceStrength(h);
-        // 既存AI点を主軸(85%)に残し、実績レース強度を15%だけ補助する。
-        // 近走・コース等の既存項目を壊さず、重賞好走と低級条件好走を区別する。
+        // AI順位は能力・適性のみ。単勝市場補正はここでは一切加えない。
+        // 実績レース強度は既存AI点を主軸(85%)にした補助評価として維持する。
         h.raceStrengthV337=tenth(raceStrength);
-        h.score=tenth(clamp(before*.85+raceStrength*.15-adj*.16,0,100));
+        h.score=tenth(clamp(before*.85+raceStrength*.15,0,100));
         h.aiScoreV337=h.score;
       }
       h.rankingProbabilitySeparationV337=true;
@@ -143,10 +143,34 @@
     return units.map(u=>tenth(u/10));
   }
 
-  function aiShares(rows){
-    const scores=rows.map(h=>Number(h?.score)).filter(Number.isFinite),max=scores.length?Math.max(...scores):0;
-    const raw=rows.map(h=>{const s=Number(h?.score);return Number.isFinite(s)?Math.exp((s-max)/T):1});
-    const sum=raw.reduce((a,b)=>a+b,0)||1;
+  function winAiShares(rows,includeJockey=true){
+    const scores=rows.map(h=>{
+      const src=horseSource(h);
+      const style=String(src?.style||h?.style||'');
+      const manual=String(document.getElementById('pace')?.value||'自動');
+      const pace=manual==='自動'?String(raceMeta?.autoPace||'ミドル'):manual;
+      let paceAdj=0;
+      if(pace==='ハイ')paceAdj=style==='差'||style==='追'?4:style==='逃'?-3:0;
+      if(pace==='スロー')paceAdj=style==='逃'||style==='先'?3:style==='追'?-2:0;
+      // 馬場適性は v341 が芝/ダート別・馬場の近さ別に評価し、
+      // scoreLocalHistory のコース/距離へ反映済み。ここで完全一致の
+      // 馬場補正を重ねると二重評価になるため、追加補正は行わない。
+      const goingAdj=0;
+      let jockeyAdj=0;
+      const jockey=fullHistoryJockeyScore(src);
+      if(includeJockey&&Number(src?.jockeyFullHistorySamplesV1)>0)jockeyAdj=(jockey-65)*.10;
+      const base=Number(h?.score);
+      const score=clamp((Number.isFinite(base)?base:65)+paceAdj+goingAdj+jockeyAdj,0,100);
+      if(includeJockey){
+        h.winAiScoreV337=tenth(score);
+        h.winPaceAdjustmentV337=tenth(paceAdj);
+        h.winGoingAdjustmentV337=tenth(goingAdj);
+        h.winJockeyAdjustmentV337=tenth(jockeyAdj);
+      }
+      return score;
+    });
+    const max=scores.length?Math.max(...scores):0;
+    const raw=scores.map(s=>Math.exp((s-max)/T)),sum=raw.reduce((a,b)=>a+b,0)||1;
     return raw.map(v=>v/sum);
   }
 
@@ -161,6 +185,19 @@
 
   function horseSource(h){
     try{return (Array.isArray(horses)?horses:[]).find(x=>+x?.no===+h?.no||String(x?.name||'')===String(h?.name||''))||h}catch(_){return h}
+  }
+
+  // 騎手相性は着順・出走頭数・複勝圏率・成績のばらつきから算出した実績値をそのまま使う。
+  function fullHistoryJockeyScore(h){
+    try{
+      // 全履歴取得処理が保存した実評価点を最優先で使う。
+      // グローバル関数が未定義でも、中立65点へ戻ってしまわないようにする。
+      const stored=Number(h?.jockeyFullHistoryScoreV1);
+      if(Number.isFinite(stored))return stored;
+      const fn=window.jockeyFullHistoryComboScore;
+      const v=typeof fn==='function'?Number(fn(h)):65;
+      return Number.isFinite(v)?v:65;
+    }catch(_){return 65}
   }
 
   // 3着内率は「勝ち切る強度」と分離し、近走の複勝圏実績・着順の安定度・
@@ -182,10 +219,10 @@
       return rows.slice(0,5);
     }catch(_){return []}
   }
-  function placeProfile(h,allRows){
+  function placeProfile(h,allRows,includeJockey=true){
     const src=horseSource(h),history=placeHistory(h);
     const headToHead=headToHeadScore(h,allRows);
-    let inMoneyN=0,inMoneyD=0;const finishValues=[];
+    let inMoneyN=0,inMoneyD=0,gradeN=0,gradeD=0;const finishValues=[];
     history.forEach((r,i)=>{
       const rank=+r?.rank;if(!(Number.isFinite(rank)&&rank>0))return;
       const field=Math.max(rank,Number.isFinite(+r?.field_size)&&+r.field_size>=2?+r.field_size:16,2);
@@ -195,35 +232,42 @@
       // 3着内率では「3着以内なら全部100点」とせず、
       // 1着・2着・3着を段階評価する。安定して上位に来る馬を高く評価する。
       const finishBase=clamp(100-percentile*75,25,100);
-      const finishScore=clamp(finishBase*.80+headToHead*.20,25,100);
+      // 格情報が確認できる走だけ、近走の着順評価へ25%反映する。
+      // 格が欠損している走は着順評価をそのまま使い、中立点で補完しない。
+      const gradeLabel=gradeOf(r),gradeValue=GRADE[gradeLabel];
+      const finishWithGrade=Number.isFinite(gradeValue)
+        ?clamp(finishBase*.75+gradeValue*.25,25,100)
+        :finishBase;
+      const finishScore=headToHead===null?finishWithGrade:clamp(finishWithGrade*.80+headToHead*.20,25,100);
       const w=RECENCY[i]||.4;
+      if(Number.isFinite(gradeValue)){gradeN+=gradeValue*w;gradeD+=w}
       inMoneyN+=(rank<=3?100:0)*w;inMoneyD+=w;
-      finishValues.push({value:finishScore,weight:w});
+      finishValues.push({value:finishScore,position:percentile,weight:w,gradeValue:Number.isFinite(gradeValue)?gradeValue:null});
     });
     const inMoney=inMoneyD?inMoneyN/inMoneyD:65;
     let consistency=65;
     if(finishValues.length>=2){
       const wd=finishValues.reduce((s,x)=>s+x.weight,0)||1;
-      const mean=finishValues.reduce((s,x)=>s+x.value*x.weight,0)/wd;
-      const variance=finishValues.reduce((s,x)=>s+x.weight*(x.value-mean)**2,0)/wd;
-      // 着順のブレが小さい馬ほど3着内率を高くする。
-      consistency=clamp(100-Math.sqrt(variance)*2.2,35,100);
+      // 安定度は着順の良し悪し（近走評価）と分離し、頭数差を補正した着順位置の
+      // ばらつきだけを評価する。同じ好走点・対戦相手補正を安定度へ重ねない。
+      const meanPosition=finishValues.reduce((s,x)=>s+x.position*x.weight,0)/wd;
+      const variance=finishValues.reduce((s,x)=>s+x.weight*(x.position-meanPosition)**2,0)/wd;
+      consistency=clamp(100-Math.sqrt(variance)*110,35,100);
     }
-    const axes=[h?.placeModelCourse,h?.placeModelDistance,h?.placeModelGoing];
-    const fallbackAxes=[h?.course,h?.distance,h?.going];
-    const validAxes=axes.map(Number).filter(Number.isFinite);
-    const sourceAxes=validAxes.length?validAxes:fallbackAxes.map(Number).filter(Number.isFinite);
+    const samples=h?.placeModelSamples||{};
+    const axisRows=[
+      {value:h?.placeModelCourse,valid:Number(samples.course)>0},
+      {value:h?.placeModelDistance,valid:Number(samples.distance)>0},
+      {value:h?.placeModelGoing,valid:Number(samples.going)>0}
+    ].filter(x=>x.valid&&Number.isFinite(Number(x.value)));
+    const sourceAxes=axisRows.map(x=>Number(x.value));
     const balance=sourceAxes.length
       ? sourceAxes.reduce((s,v)=>s+v,0)/sourceAxes.length*.60+Math.min(...sourceAxes)*.40
       : 65;
     const closing=Number.isFinite(+h?.placeModelLast3f)?+h.placeModelLast3f:((+h?.closingSamples||0)>0&&Number.isFinite(+h.last3f)?+h.last3f:65);
-    const jockey=(()=>{
-      try{
-        const fn=window.jockeyComboScore;
-        const v=typeof fn==='function'?fn(h):Number(h?.jockey_combo);
-        return Number.isFinite(+v)?+v:65;
-      }catch(_){return 65}
-    })();
+    const closingAvailable=Number(samples.closing)>0||(+h?.closingSamples||0)>0;
+    const jockey=fullHistoryJockeyScore(src);
+    const jockeyAvailable=Number(src?.jockeyFullHistorySamplesV1)>0;
     const count=finishValues.length;
     const credibility=clamp(count/5,0,1);
     // 履歴が取得できている場合は、3着内実績を中立値へ薄めず主軸にする。
@@ -233,30 +277,48 @@
       ?finishValues.reduce((s,x)=>s+x.value*x.weight,0)/finishDen
       :65;
     // 複勝圏に入った割合だけでなく、1〜5着以下の連続的な着順評価も反映する。
-    // finishMeanは着順そのもの、inMoneyは3着内に入った実績を表す別指標。
     const recent=history.length?clamp(finishMean*.60+inMoney*.40,25,99):65;
     const stable=history.length?clamp(consistency,35,99):65;
-    // 3着内率は1着率・AI指数とは別の序列を作る。
-    // 「複勝圏実績」と「着順安定度」を主軸にし、コース/距離/馬場・上がり・騎手相性は補助。
     const recentV=clamp(Number(recent)||65,25,99);
     const stableV=clamp(Number(stable)||65,25,99);
     const balanceV=clamp(Number(balance)||65,25,99);
     const closingV=clamp(Number(closing)||65,25,99);
     const jockeyV=clamp(Number(jockey)||65,25,99);
-    // 3着内率は「勝ち切る力」ではなく「安定して馬券内に来る力」を最優先。
-    // 近走の複勝圏実績40%＋着順安定度35%を主軸にし、
-    // コース/距離/馬場・上がり・騎手相性は補助として使う。
-    const direct=recentV*.40+stableV*.35+balanceV*.10+closingV*.05+jockeyV*.10;
+    // 欠損軸は中立値で埋めず、取得できた軸だけで元の比率を再正規化する。
+    const factors=[
+      {name:'近走',value:recentV,weight:.40,valid:count>0},
+      {name:'安定度',value:stableV,weight:.35,valid:count>=2},
+      {name:'コース・距離・馬場',value:balanceV,weight:.10,valid:sourceAxes.length>0},
+      {name:'上がり',value:closingV,weight:.05,valid:closingAvailable},
+      {name:'騎手相性',value:jockeyV,weight:.10,valid:includeJockey&&jockeyAvailable}
+    ].filter(x=>x.valid);
+    const factorWeight=factors.reduce((s,x)=>s+x.weight,0);
+    const direct=factorWeight
+      ?factors.reduce((s,x)=>s+x.value*x.weight,0)/factorWeight
+      :65;
+    // 診断専用。確率計算の式・係数には影響させない。
+    if(includeJockey){
+      h.placeModelBreakdownV337={
+        historyCount:history.length,rankCount:count,headToHead:headToHead===null?null:tenth(headToHead),
+        inMoney:tenth(inMoney),finishMean:tenth(finishMean),recent:tenth(recentV),
+        gradeSamples:gradeD?finishValues.filter(x=>Number.isFinite(x.gradeValue)).length:0,
+        gradeAverage:gradeD?tenth(gradeN/gradeD):null,
+        consistency:tenth(consistency),stable:tenth(stableV),course:Number(samples.course)>0?tenth(h.placeModelCourse):null,
+        distance:Number(samples.distance)>0?tenth(h.placeModelDistance):null,going:Number(samples.going)>0?tenth(h.placeModelGoing):null,
+        closing:closingAvailable?tenth(closingV):null,jockey:jockeyAvailable?tenth(jockeyV):null,
+        effectiveAxes:factors.map(x=>({name:x.name,value:tenth(x.value),weight:Math.round(x.weight/factorWeight*1000)/10}))
+      };
+    }
     const reliability=65+35*credibility;
     return clamp(
       direct*credibility+65*(1-credibility)+(reliability-65)*.08,
       25,99
     );
   }
-  function placeShares(rows){
-    const scores=rows.map(h=>placeProfile(h,rows)),max=scores.length?Math.max(...scores):0;
+  function placeShares(rows,includeJockey=true){
+    const scores=rows.map(h=>placeProfile(h,rows,includeJockey)),max=scores.length?Math.max(...scores):0;
     const raw=scores.map(v=>Math.exp((v-max)/PLACE_T)),sum=raw.reduce((a,b)=>a+b,0)||1;
-    rows.forEach((h,i)=>h.placeModelScoreV337=tenth(scores[i]));
+    if(includeJockey)rows.forEach((h,i)=>h.placeModelScoreV337=tenth(scores[i]));
     return raw.map(v=>v/sum);
   }
 
@@ -281,21 +343,33 @@
 
   function recalcProbabilities(rows){
     if(rows.length<2)return false;
-    const ai=aiShares(rows),market=marketShares(rows,ai);
-    const winStrength=market
-      ?ai.map((v,i)=>v*AI_WEIGHT+market[i]*MARKET_WEIGHT)
-      :ai;
+    const winAi=winAiShares(rows),winMarket=marketShares(rows,winAi);
+    const winAiNoJockey=winAiShares(rows,false),winMarketNoJockey=marketShares(rows,winAiNoJockey);
+    const winBase=winMarketNoJockey?winAiNoJockey.map((v,i)=>v*AI_WEIGHT+winMarketNoJockey[i]*MARKET_WEIGHT):winAiNoJockey;
+    const winBaseSum=winBase.reduce((a,b)=>a+b,0)||1;
+    const winBasePct=roundToTarget(winBase.map(v=>v/winBaseSum*100),100,100);
+    const winStrength=winMarket
+      ?winAi.map((v,i)=>v*AI_WEIGHT+winMarket[i]*MARKET_WEIGHT)
+      :winAi;
     const winSum=winStrength.reduce((a,b)=>a+b,0)||1,winNormalized=winStrength.map(v=>v/winSum);
-    const placeAi=placeShares(rows);
-    const placeStrength=market?placeAi.map((v,i)=>v*PLACE_MODEL_WEIGHT+market[i]*PLACE_MARKET_WEIGHT):placeAi;
+    const placeAi=placeShares(rows),placeMarket=marketShares(rows,placeAi);
+    const placeAiNoJockey=placeShares(rows,false),placeMarketNoJockey=marketShares(rows,placeAiNoJockey);
+    const placeBase=placeMarketNoJockey?placeAiNoJockey.map((v,i)=>v*PLACE_MODEL_WEIGHT+placeMarketNoJockey[i]*PLACE_MARKET_WEIGHT):placeAiNoJockey;
+    const placeBaseSum=placeBase.reduce((a,b)=>a+b,0)||1;
+    const placeBaseTop3=roundToTarget(top3Probabilities(placeBase.map(v=>v/placeBaseSum)).map(v=>v*100),Math.min(3,rows.length)*100,100);
+    const placeStrength=placeMarket?placeAi.map((v,i)=>v*PLACE_MODEL_WEIGHT+placeMarket[i]*PLACE_MARKET_WEIGHT):placeAi;
     const placeSum=placeStrength.reduce((a,b)=>a+b,0)||1,placeNormalized=placeStrength.map(v=>v/placeSum);
     const win=roundToTarget(winNormalized.map(v=>v*100),100,100);
     const place=roundToTarget(top3Probabilities(placeNormalized).map(v=>v*100),Math.min(3,rows.length)*100,100);
     rows.forEach((h,i)=>{
       h.winP=win[i];h.place=place[i];
+      h.winPWithoutJockeyV337=winBasePct[i];
+      h.placeWithoutJockeyV337=placeBaseTop3[i];
+      h.winJockeyEffectPpV337=tenth(win[i]-winBasePct[i]);
+      h.placeJockeyEffectPpV337=tenth(place[i]-placeBaseTop3[i]);
       h.fairOdds=h.winP>0?100/h.winP:null;
       const o=Number(h?.winOdds)||0;h.valueIndex=o>0&&h.fairOdds?o/h.fairOdds:1;
-      h.probabilitySourceV337=market?'1着AI70%+単勝市場30%／3着内モデル85%+単勝市場15%':'1着AI100%／3着内モデル100%';
+      h.probabilitySourceV337=`1着AI70%${winMarket?'+単勝市場30%':''}／3着内モデル85%${placeMarket?'+単勝市場15%':''}`;
     });
     const probOrder=[...rows].sort((a,b)=>(Number(b?.winP)||0)-(Number(a?.winP)||0)||(+a?.no||999)-(+b?.no||999));
     const placeOrder=[...rows].sort((a,b)=>(Number(b?.place)||0)-(Number(a?.place)||0)||(Number(b?.score)||0)-(Number(a?.score)||0)||(+a?.no||999)-(+b?.no||999));
@@ -304,7 +378,7 @@
     placeOrder.forEach((h,i)=>h.placeProbabilityRankV337=i+1);
     document.documentElement.dataset.rankingModel='ai-ability-only-v337';
     document.documentElement.dataset.probabilityModel='win-ai70-market30-place-stability85-market15-v337';
-    document.documentElement.dataset.probabilityMarketBlend=market?'30':'0';
+    document.documentElement.dataset.probabilityMarketBlend=winMarket?'30':'0';
     return true;
   }
 
@@ -312,6 +386,10 @@
   // 既存の分析式や市場補正は変更せず、最新scoreを入力として同じv337モデルを再計算する。
   function refreshAfterHistory(){
     try{
+      const beforeRows=Array.isArray(evaluated)?activeRows(evaluated):[];
+      const before=new Map(beforeRows.map(h=>[String(h?.no??h?.name??''),{
+        win:Number(h?.winP),place:Number(h?.place),aiRank:Number(h?.aiRankV337)
+      }]));
       if(Array.isArray(evaluated))evaluated.forEach(h=>{try{delete h.rankingProbabilitySeparationV337}catch(_){}});
       const ok=apply();
       const rows=Array.isArray(evaluated)?activeRows(evaluated):[];
@@ -320,11 +398,53 @@
           if(Number.isFinite(+h?.winP))h.win=+h.winP;
           if(Number.isFinite(+h?.place))h.place=+h.place;
         });
+        let winChanged=0,placeChanged=0,aiRankChanged=0,maxWinDelta=0,maxPlaceDelta=0,compared=0;
+        rows.forEach(h=>{
+          const prev=before.get(String(h?.no??h?.name??''));
+          if(!prev)return;
+          const win=Number(h?.winP),place=Number(h?.place);
+          if(Number.isFinite(prev.win)&&Number.isFinite(win)){compared++;const d=Math.abs(win-prev.win);if(d>=0.05)winChanged++;maxWinDelta=Math.max(maxWinDelta,d)}
+          if(Number.isFinite(prev.place)&&Number.isFinite(place)){const d=Math.abs(place-prev.place);if(d>=0.05)placeChanged++;maxPlaceDelta=Math.max(maxPlaceDelta,d)}
+          if(Number.isFinite(prev.aiRank)&&Number.isFinite(Number(h?.aiRankV337))&&prev.aiRank!==Number(h.aiRankV337))aiRankChanged++;
+        });
+        const jockeyByHorse=rows.map(h=>{
+          const src=horseSource(h);
+          const matched=Number(src?.jockeyFullHistoryMatchedV1)||0;
+          const samples=Number(src?.jockeyFullHistorySamplesV1)||0;
+          const score=Number(src?.jockeyFullHistoryScoreV1);
+          return {
+            no:String(h?.no??''),name:String(h?.name??''),
+            matched,samples,score:Number.isFinite(score)?tenth(score):65,
+            winInput:Number(h?.winJockeyAdjustmentV337)||0,
+            placeInput:h?.placeModelBreakdownV337?.jockey!==null&&h?.placeModelBreakdownV337?.jockey!==undefined&&Number.isFinite(Number(h.placeModelBreakdownV337.jockey))?tenth(h.placeModelBreakdownV337.jockey):null,
+            winEffect:Number(h?.winJockeyEffectPpV337)||0,
+            placeEffect:Number(h?.placeJockeyEffectPpV337)||0
+          };
+        });
+        const jockeyModelRows=jockeyByHorse.filter(x=>x.samples>0);
+        window.__lastRankingProbabilityRefreshV337={
+          total:rows.length,compared,winChanged,placeChanged,aiRankChanged,
+          maxWinDelta:Math.round(maxWinDelta*10)/10,maxPlaceDelta:Math.round(maxPlaceDelta*10)/10,
+          jockeyMatchedHorses:jockeyByHorse.filter(x=>x.matched>0).length,
+          jockeySampleHorses:jockeyModelRows.length,
+          jockeyMatchedRuns:jockeyByHorse.reduce((s,x)=>s+x.matched,0),
+          jockeySampleRuns:jockeyByHorse.reduce((s,x)=>s+x.samples,0),
+          jockeyNeutralHorses:jockeyByHorse.filter(x=>x.samples===0).length,
+          jockeyWinInputHorses:jockeyModelRows.filter(x=>Math.abs(x.winInput)>0).length,
+          jockeyPlaceInputHorses:jockeyByHorse.filter(x=>x.placeInput!==null).length,
+          maxWinJockeyInput:Math.max(0,...jockeyByHorse.map(x=>Math.abs(x.winInput))),
+          maxWinJockeyEffect:Math.max(0,...jockeyByHorse.map(x=>Math.abs(x.winEffect))),
+          maxPlaceJockeyEffect:Math.max(0,...jockeyByHorse.map(x=>Math.abs(x.placeEffect))),
+          jockeyByHorse,
+          baselineAvailable:compared>0
+        };
         try{if(typeof renderAnalysis==='function')renderAnalysis()}catch(_){}
         annotateUi();
+      }else{
+        window.__lastRankingProbabilityRefreshV337={total:rows.length,compared:0,baselineAvailable:false,error:'再計算対象なし'};
       }
       return rows;
-    }catch(e){console.warn('v337 history refresh',e);return []}
+    }catch(e){window.__lastRankingProbabilityRefreshV337={baselineAvailable:false,error:String(e?.message||e)};console.warn('v337 history refresh',e);return []}
   }
   window.__refreshRankingProbabilityV337=refreshAfterHistory;
 
@@ -343,7 +463,7 @@
           note.style.cssText='margin:-2px 0 10px;line-height:1.55;color:#9fb0cf';
           ranking.parentNode.insertBefore(note,ranking);
         }
-        note.innerHTML=`<b style="color:#eef3ff">AI順位</b>＝能力・適性　／　<b style="color:#eef3ff">1着率</b>＝${market?'AI 70%＋単勝市場30%':'AI 100%'}　／　<b style="color:#eef3ff">3着内率</b>＝近走・安定度・コース/距離/馬場・上がり・騎手相性の別モデル${market?'＋単勝市場15%':'（市場未取得）'}`;
+        note.innerHTML=`<b style="color:#eef3ff">AI順位</b>＝能力・適性（騎手相性なし）　／　<b style="color:#eef3ff">1着率</b>＝${market?'能力・適性評価（騎手相性補正あり）70%＋単勝市場30%':'能力・適性評価（騎手相性補正あり）100%（市場未取得）'}　／　<b style="color:#eef3ff">3着内率</b>＝近走・安定度・コース/距離/馬場・上がり・騎手相性の別モデル${market?'＋単勝市場15%':'（市場未取得）'}`;
       }
       const cards=[...ranking.querySelectorAll('.ranking-card')];
       cards.forEach(card=>{
@@ -396,8 +516,9 @@
     if(evidence){
       let d=evidence.querySelector('[data-rank-prob-v337]');
       if(!d){d=document.createElement('div');d.dataset.rankProbV337='1';d.style.marginTop='10px';evidence.appendChild(d)}
-      const diag=[...rows].sort((a,b)=>(Number(b?.placeModelScoreV337)||0)-(Number(a?.placeModelScoreV337)||0)||(+a?.no||999)-(+b?.no||999)).map(h=>`${h.no}:${tenth(Number(h.placeModelScoreV337)||0)}→${h.placeProbabilityRankV337}位`).join('　');
-      d.innerHTML=`<b>順位・確率の分離 v337：</b> AI指数は能力・適性のみ。1着率は勝ち切る強度、3着内率は直近5走の複勝圏実績・着順安定度・コース/距離/馬場・上がり・騎手相性を別モデルで統合。単勝市場が取得できる場合のみ15%を補助的に加味。<br><small>内部3着内モデル：${diag}</small>`;
+      const diag=[...rows].sort((a,b)=>(Number(b?.placeModelScoreV337)||0)-(Number(a?.placeModelScoreV337)||0)||(+a?.no||999)-(+b?.no||999)).map(h=>`${h.no}:${tenth(Number(h.placeModelScoreV337)||0)}点／騎手相性${tenth(Number(h.jockeyFullHistoryScoreV1)||65)}点・${Number(h.jockeyFullHistorySamplesV1)||0}件→${h.placeProbabilityRankV337}位`).join('　');
+      const effect=[...rows].sort((a,b)=>(Number(b?.winJockeyEffectPpV337)||0)-(Number(a?.winJockeyEffectPpV337)||0)||(+a?.no||999)-(+b?.no||999)).map(h=>`${h.no}:${h.name||''} 1着 ${Number(h.winJockeyEffectPpV337)>=0?'+':''}${h.winJockeyEffectPpV337}pt／3着内 ${Number(h.placeJockeyEffectPpV337)>=0?'+':''}${h.placeJockeyEffectPpV337}pt`).join('　');
+      d.innerHTML=`<b>順位・確率の分離 v337：</b> AI指数は能力・適性のみ。1着率は勝ち切る強度、3着内率は直近5走の複勝圏実績・着順安定度・コース/距離/馬場・上がり・騎手相性を別モデルで統合。単勝市場が取得できる場合のみ15%を補助的に加味。<br><small>内部3着内モデル：${diag}<br>騎手相性の実確率差（騎手補正あり−なし）：${effect}</small>`;
     }
   }
 

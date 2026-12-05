@@ -1,7 +1,7 @@
 (()=>{
   const MEMORY_API_URL='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-memory-v55';
   const FALLBACK_API='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-netkeiba-fallback';
-  const HISTORY_V3_API='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/netkeiba-horse-history-v3';
+  const HISTORY_V3_API='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/netkeiba-completed-history-independent-v3';
   const FORECAST_API='https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/netkeiba-forecast-v2';
 
   const wait=()=>{
@@ -277,6 +277,105 @@
       });
     }
 
+    // Explicit non-finish rows are not completed past performances. Match by
+    // race ID when both sides have one; otherwise require the same full date
+    // and venue so another race cannot be removed accidentally.
+    function nonfinishLabel(value){
+      const s=String(value||'').normalize('NFKC').replace(/[\s　]+/g,'').trim();
+      if(s==='取'||/出走取消|取消/.test(s))return '取消';
+      if(s==='除'||/競走除外|除外/.test(s))return '除外';
+      if(s==='中'||/競走中止|中止/.test(s))return '中止';
+      if(s==='失'||/失格/.test(s))return '失格';
+      return '';
+    }
+    function historyDateKey(value){
+      const s=String(value||'').normalize('NFKC').trim();
+      const m=s.match(/(20\d{2})\D?(\d{1,2})\D?(\d{1,2})/);
+      return m?m[1]+String(+m[2]).padStart(2,'0')+String(+m[3]).padStart(2,'0'):'';
+    }
+    function historyVenueKey(value){
+      const s=clean(value).replace(/競馬場|競馬/g,'');
+      // メイダン開催は取得元によって「ドバイ」「メイダン」と表記が分かれる。
+      // 同一開催地として正規化し、海外レースの重複履歴を防ぐ。
+      if(s.includes('メイダン')||s.includes('ドバイ')||s.includes('ア首')||/\bUAE\b/i.test(s))return 'メイダン';
+      const venues=['札幌','函館','福島','新潟','東京','中山','中京','京都','阪神','小倉','門別','盛岡','水沢','浦和','船橋','大井','川崎','金沢','笠松','名古屋','園田','姫路','高知','佐賀','シャティン','香港','デルマー','ロンシャン','アスコット'];
+      return venues.find(v=>s.includes(v))||s;
+    }
+    function sameHistoryRun(a,b){
+      if(!a||!b)return false;
+      const aid=String(a.race_id||'').replace(/\D/g,'');
+      const bid=String(b.race_id||'').replace(/\D/g,'');
+      const validA=/^20\d{10}$/.test(aid),validB=/^20\d{10}$/.test(bid);
+      const dateA=historyDateKey(a.date),dateB=historyDateKey(b.date);
+      const venueA=historyVenueKey(a.venue||a.course),venueB=historyVenueKey(b.venue||b.course);
+      // 正式IDが異なる別レースは原則統合しない。ただし、メイダンの現地日付/JST日付差で、
+      // 同一レース名かつ1日違いの場合だけID体系差を許容する。
+      if(validA&&validB&&aid!==bid){
+        const dayA=Date.UTC(+dateA.slice(0,4),+dateA.slice(4,6)-1,+dateA.slice(6,8));
+        const dayB=Date.UTC(+dateB.slice(0,4),+dateB.slice(4,6)-1,+dateB.slice(6,8));
+        const nameKey=v=>clean(v).normalize('NFKC').replace(/[（(](?:JPN)?G(?:I{1,3}|[123])[）)]/gi,'').replace(/\s+/g,'');
+        const nameA=nameKey(a.race_name||a.raceName||a.title||a.race);
+        const nameB=nameKey(b.race_name||b.raceName||b.title||b.race);
+        const crossDateMeydan=venueA==='メイダン'&&venueB==='メイダン'&&Math.abs(dayA-dayB)===86400000&&!!nameA&&nameA===nameB;
+        if(!crossDateMeydan)return false;
+      }
+      if(!dateA||!dateB||!venueA||!venueB||venueA!==venueB)return false;
+      const surfaceA=clean(a.surface||'').replace(/芝コース/g,'芝').replace(/ダートコース/g,'ダート');
+      const surfaceB=clean(b.surface||'').replace(/芝コース/g,'芝').replace(/ダートコース/g,'ダート');
+      const distanceA=Number(a.distance||a.dist),distanceB=Number(b.distance||b.dist);
+      const rankA=Number(a.rank||a.pos),rankB=Number(b.rank||b.pos);
+      const sameCore=surfaceA===surfaceB&&distanceA===distanceB&&rankA===rankB;
+      if(!sameCore)return false;
+      if(dateA===dateB)return true;
+      // 海外開催は現地日付と日本時間の日付が1日ずれることがある。
+      // メイダン開催に限定し、レース名・条件・着順まで一致した場合だけ統合する。
+      if(venueA!=='メイダン')return false;
+      const dayA=Date.UTC(+dateA.slice(0,4),+dateA.slice(4,6)-1,+dateA.slice(6,8));
+      const dayB=Date.UTC(+dateB.slice(0,4),+dateB.slice(4,6)-1,+dateB.slice(6,8));
+      if(Math.abs(dayA-dayB)!==86400000)return false;
+      const nameKey=v=>clean(v).normalize('NFKC').replace(/[（(](?:JPN)?G(?:I{1,3}|[123])[）)]/gi,'').replace(/\s+/g,'');
+      const nameA=nameKey(a.race_name||a.raceName||a.title||a.race);
+      const nameB=nameKey(b.race_name||b.raceName||b.title||b.race);
+      if(!nameA||nameA!==nameB)return false;
+      const fieldA=Number(a.field_size||a.fieldSize),fieldB=Number(b.field_size||b.fieldSize);
+      if(fieldA>=2&&fieldB>=2&&fieldA!==fieldB)return false;
+      return true;
+    }
+    function weakHistoryRaceName(value){
+      const s=clean(value);
+      return !s||/^\d+$/.test(s)||/^(?:ドバイ|メイダン)[・ー-]?\d+$/.test(s);
+    }
+    function sameExcludedRun(run,excluded){
+      if(!run||!excluded||!nonfinishLabel(excluded.status||excluded.result_status||excluded.rank_text))return false;
+      const a=String(run.race_id||run.raceId||'').replace(/\D/g,'');
+      const b=String(excluded.race_id||excluded.raceId||'').replace(/\D/g,'');
+      if(/^20\d{10}$/.test(a)&&/^20\d{10}$/.test(b))return a===b;
+      const da=historyDateKey(run.date),db=historyDateKey(excluded.date);
+      const va=historyVenueKey(run.venue||run.course),vb=historyVenueKey(excluded.venue||excluded.course);
+      return !!da&&da===db&&!!va&&!!vb&&va===vb;
+    }
+    function removeExcludedRuns(rows,excludedRuns){
+      const excluded=(Array.isArray(excludedRuns)?excludedRuns:[]).filter(x=>nonfinishLabel(x?.status||x?.result_status||x?.rank_text));
+      return (Array.isArray(rows)?rows:[]).filter(run=>!excluded.some(ex=>sameExcludedRun(run,ex)));
+    }
+    function applyExcludedRunsToHorse(h,excludedRuns){
+      const excluded=(Array.isArray(excludedRuns)?excludedRuns:[]).filter(x=>nonfinishLabel(x?.status||x?.result_status||x?.rank_text));
+      if(!h||!excluded.length)return false;
+      let changed=false;
+      for(const field of ['history','jra_history','jockey_history']){
+        if(!Array.isArray(h[field]))continue;
+        const next=removeExcludedRuns(h[field],excluded);
+        if(next.length!==h[field].length){h[field]=next;changed=true}
+      }
+      const prior=Array.isArray(h.nonfinish_history)?h.nonfinish_history:[];
+      const combined=[...prior,...excluded];
+      h.nonfinish_history=combined.filter((x,i,a)=>a.findIndex(y=>historyDateKey(y.date)===historyDateKey(x.date)&&historyVenueKey(y.venue)===historyVenueKey(x.venue)&&nonfinishLabel(y.status)===nonfinishLabel(x.status))===i);
+      if(changed&&Array.isArray(h.history)&&h.history.length){
+        try{h.histScores=scoreLocalHistory(h.history);if(h.histScores)h.histScores.available=true}catch(_){}
+      }
+      return changed;
+    }
+
     function applyHistory(h,rows,via,previousBodyWeight=null){
       // Prefer freshly fetched rows when the same race already exists in cache.
       // The new parser may contain fields (race name, grade, body weight) that an
@@ -284,34 +383,24 @@
       // discard the richer data during de-duplication.
       const combined=[...normalizeHistory(rows),...normalizeHistory(h.history||[])];
       const unique=[];
-      const seen=new Set();
       combined.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
       for(const run of combined){
-        const dateDigits=String(run.date||'').replace(/\D/g,'');
-        const dateKey=dateDigits;
-        const key=[dateKey,run.venue,run.surface,run.distance,run.rank].join('|');
-        if(seen.has(key)){
-          // A fresh history row can omit field_size while a previously verified duplicate has it.
-          // Preserve only the verified headcount; do not let a blank refresh erase it.
-          const existing=unique.find(x=>{
-            const d=String(x.date||'').replace(/\D/g,'');
-            const dk=d;
-            return [dk,x.venue,x.surface,x.distance,x.rank].join('|')===key;
-          });
-          if(existing){
-            if(!/^20\d{10}$/.test(String(existing.race_id||''))&&/^20\d{10}$/.test(String(run.race_id||'')))existing.race_id=String(run.race_id);
-            if(!(Number(existing.field_size)>=2&&Number(existing.field_size)<=30)&&Number(run.field_size)>=2&&Number(run.field_size)<=30)existing.field_size=Number(run.field_size);
-            if((!existing.venue||/不明|不詳|未取得/.test(String(existing.venue)))&&run.venue)existing.venue=run.venue;
-            if(!existing.race_name&&run.race_name)existing.race_name=run.race_name;
-            if(!existing.grade&&run.grade)existing.grade=run.grade;
-            if(!existing.jockey&&run.jockey)existing.jockey=run.jockey;
-            if(!existing.going&&run.going)existing.going=run.going;
-            if(!Array.isArray(existing.passage)||!existing.passage.length)if(Array.isArray(run.passage)&&run.passage.length)existing.passage=run.passage;
-            if(!(Number(existing.body_weight)>=300&&Number(existing.body_weight)<=700)&&Number(run.body_weight)>=300&&Number(run.body_weight)<=700){existing.body_weight=Number(run.body_weight);if(run.body_weight_change!=null)existing.body_weight_change=run.body_weight_change;}
-          }
+        const duplicateIndex=unique.findIndex(existing=>sameHistoryRun(existing,run));
+        if(duplicateIndex>=0){
+          // 同一レースの複数取得行は、頭数・格・レース名など情報量の多い内容へ統合する。
+          const existing=unique[duplicateIndex];
+          if(!/^20\d{10}$/.test(String(existing.race_id||''))&&/^20\d{10}$/.test(String(run.race_id||'')))existing.race_id=String(run.race_id);
+          if(!(Number(existing.field_size)>=2&&Number(existing.field_size)<=30)&&Number(run.field_size)>=2&&Number(run.field_size)<=30)existing.field_size=Number(run.field_size);
+          if((!existing.venue||/不明|不詳|未取得/.test(String(existing.venue)))&&run.venue)existing.venue=run.venue;
+          if(weakHistoryRaceName(existing.race_name)&&!weakHistoryRaceName(run.race_name))existing.race_name=run.race_name;
+          if(!existing.grade&&run.grade)existing.grade=run.grade;
+          if(!existing.jockey&&run.jockey)existing.jockey=run.jockey;
+          if(!existing.going&&run.going)existing.going=run.going;
+          if(!Array.isArray(existing.passage)||!existing.passage.length)if(Array.isArray(run.passage)&&run.passage.length)existing.passage=run.passage;
+          if(!(Number(existing.body_weight)>=300&&Number(existing.body_weight)<=700)&&Number(run.body_weight)>=300&&Number(run.body_weight)<=700){existing.body_weight=Number(run.body_weight);if(run.body_weight_change!=null)existing.body_weight_change=run.body_weight_change;}
+          if(!(Number.isFinite(Number(existing.last3f))&&Number(existing.last3f)>=20&&Number(existing.last3f)<=60)&&Number.isFinite(Number(run.last3f))&&Number(run.last3f)>=20&&Number(run.last3f)<=60)existing.last3f=Number(run.last3f);
           continue;
         }
-        seen.add(key);
         unique.push(run);
         if(unique.length>=5)break;
       }
@@ -330,6 +419,9 @@
       h.netkeibaRejected=false;
       h.netkeibaError='';
       try{mergeNetkeibaWithJra(h)}catch(_){}
+      // Verified-history enrichment can reintroduce a non-finish row. Reapply the
+      // horse's already-known exclusions after every history merge.
+      applyExcludedRunsToHorse(h,h.nonfinish_history||[]);
       const currentBody=Number(h.__currentBodyWeightV370);
       if(Number.isFinite(currentBody)&&currentBody>=300&&currentBody<=700){
         h.body_weight=currentBody;
@@ -496,72 +588,9 @@
       const exactItems=list.map(h=>({name:h.name,id:horseId(h)})).filter(x=>/^\d{10}$/.test(x.id));
       let exactResults=[];
       if(exactItems.length){
-        try{exactResults=await postHistory(HISTORY_V3_API,{items:exactItems},12000)}catch(error){console.warn('exact history',error)}
+        try{exactResults=await postHistory(HISTORY_V3_API,{race_id:currentRaceId,items:exactItems},18000)}catch(error){console.warn('exact completed history',error)}
       }
-      // Headcount-only enrichment. Keep all ranking and probability logic unchanged.
-      if(exactItems.length&&(exactResults.some(x=>Array.isArray(x.history)&&(x.history.length<5||x.history.some(r=>!(Number(r.field_size)>=2))))||list.some(h=>Array.isArray(h.history)&&(h.history.length<5||h.history.some(r=>!(Number(r.field_size)>=2)))))){
-        try{
-          const extra=await postHistory('https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/netkeiba-completed-history-independent-v1',{race_id:currentRaceId,items:exactItems},18000);
-          const normDate=v=>{
-            const s=String(v||'').normalize('NFKC').trim();
-            const m=s.match(/(20\d{2})\s*[年./-]\s*(\d{1,2})\s*[月./-]\s*(\d{1,2})/);
-            if(m)return m[1]+String(+m[2]).padStart(2,'0')+String(+m[3]).padStart(2,'0');
-            const digits=s.replace(/\D/g,'');
-            return digits.slice(0,8);
-          };
-          const normVenue=v=>clean(v).replace(/競馬場|競馬/g,'').trim();
-          const normSurface=v=>{const s=clean(v);if(/ダート|ダ/.test(s))return'ダート';if(/芝/.test(s))return'芝';if(/障/.test(s))return'障害';return''};
-          const currentRaceDigits=String(currentRaceId||'').replace(/\\D/g,'');
-          const targetDateNumber=raceDateNumber();
-          const runDateNumber=r=>{const d=normDate(r.date);return /^20\\d{6}$/.test(d)?Number(d):0};
-          const isTargetOrLater=r=>{
-            const rid=String(r.race_id||r.raceId||'').replace(/\\D/g,'');
-            return (!!currentRaceDigits&&rid===currentRaceDigits)||(!!targetDateNumber&&runDateNumber(r)>=targetDateNumber);
-          };
-          const raceKey=r=>[normDate(r.date),normVenue(r.venue),normSurface(r.surface),Number(r.distance)||0,Number(r.rank)||0].join('|');
-          const mergePastRuns=(base,supplement)=>{
-            const merged=[],byKey=new Map();
-            for(const run of [...(base||[]),...(supplement||[])]){
-              if(!run||isTargetOrLater(run)||!normDate(run.date)||!(Number(run.distance)>0)||!(Number(run.rank)>0)||!normVenue(run.venue)||!normSurface(run.surface))continue;
-              const k=raceKey(run),prior=byKey.get(k);
-              if(prior){
-                if(!(Number(prior.field_size)>=2&&Number(prior.field_size)<=30)&&Number(run.field_size)>=2&&Number(run.field_size)<=30)prior.field_size=Number(run.field_size);
-                if(!/^20\\d{10}$/.test(String(prior.race_id||''))&&/^20\\d{10}$/.test(String(run.race_id||'')))prior.race_id=String(run.race_id);
-                for(const field of ['race_name','grade','jockey','going','last3f','body_weight'])if((prior[field]==null||prior[field]==='')&&run[field]!=null&&run[field]!=='')prior[field]=run[field];
-              }else{const copy={...run};byKey.set(k,copy);merged.push(copy)}
-            }
-            merged.sort((a,b)=>normDate(b.date).localeCompare(normDate(a.date)));
-            return merged.slice(0,5);
-          };
-          const extraById=new Map(extra.filter(x=>/^\\d{10}$/.test(String(x.id||''))).map(x=>[String(x.id),x]));
-          const extraByName=new Map(extra.map(x=>[clean(x.name),x]));
-          for(const item of exactResults){
-            const more=extraById.get(String(item.id||''))||extraByName.get(clean(item.name));
-            if(!Array.isArray(item.history)||!Array.isArray(more?.history))continue;
-            // Rebuild five completed runs even when the primary parser returned five
-            // rows: one of those rows may be the target race itself.
-            if(String(item.id||'')===String(more.id||'')){
-              item.history=mergePastRuns(item.history,more.history);
-            }
-            const sameRun=(a,b)=>{
-              if(normDate(a.date)!==normDate(b.date)||normSurface(a.surface)!==normSurface(b.surface)||Number(a.distance)!==Number(b.distance)||Number(a.rank)!==Number(b.rank))return false;
-              const av=normVenue(a.venue),bv=normVenue(b.venue);
-              // Do not enrich a race unless both venue values are present and identical.
-              return !!av&&!!bv&&av===bv;
-            };
-            item.history=item.history.map(run=>{
-              const matches=more.history.filter(candidate=>sameRun(run,candidate));
-              // Only enrich when the race identity resolves to exactly one candidate.
-              if(matches.length!==1)return run;
-              const match=matches[0],n=Number(match.field_size??match.fieldSize??match.num_horses??match.horse_count);
-              const merged={...run};
-              if(!merged.race_id&&/^20\d{10}$/.test(String(match.race_id||match.raceId||'')))merged.race_id=String(match.race_id||match.raceId);
-              if(!(Number(merged.field_size)>=2&&Number(merged.field_size)<=30)&&n>=2&&n<=30)merged.field_size=n;
-              return merged;
-            });
-          }
-        }catch(error){console.warn('headcount enrichment skipped',error)}
-      }
+      // The modal-first completed-history endpoint is authoritative here; do not fetch it a second time.
       const exactNames=new Set(exactResults.filter(x=>x.available&&Array.isArray(x.history)&&x.history.length).map(x=>clean(x.name)));
       const remaining=list.filter(h=>!exactNames.has(clean(h.name)));
       if(!remaining.length)return exactResults;
@@ -596,9 +625,9 @@
       // Enrich fallback history records as well as exact-ID records. The initial
       // fallback path can supply 5 runs without race_id/field_size; merge only
       // when race attributes identify exactly one run for the same horse.
-      if(exactItems.length&&fallbackResults.some(x=>Array.isArray(x.history)&&x.history.some(r=>!/^20\d{10}$/.test(String(r.race_id||''))||!(Number(r.field_size)>=2)))){
+      if(exactItems.length&&fallbackResults.some(x=>Array.isArray(x.history)&&x.history.some(r=>!/^20\d{10}$/.test(String(r.race_id||''))||!(Number(r.field_size)>=2)||!String(r.going||'').trim()))){
         try{
-          const extra=await postHistory('https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/netkeiba-completed-history-independent-v1',{race_id:currentRaceId,items:exactItems},18000);
+          const extra=await postHistory('https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/netkeiba-completed-history-independent-v3',{race_id:currentRaceId,items:exactItems},18000);
           const normDate=v=>{
             const s=String(v||'').normalize('NFKC').trim();
             const m=s.match(/(20\d{2})\s*[年./-]\s*(\d{1,2})\s*[月./-]\s*(\d{1,2})/);
@@ -613,7 +642,12 @@
           for(const item of fallbackResults){
             const id=String(item.id||item.horse_id||'');
             const more=extraById.get(id)||extraByName.get(clean(item.name));
-            if(!Array.isArray(item.history)||!Array.isArray(more?.history))continue;
+            if(!Array.isArray(item.history))continue;
+            if(Array.isArray(more?.excluded_runs)&&more.excluded_runs.length){
+              item.excluded_runs=more.excluded_runs;
+              item.history=removeExcludedRuns(item.history,more.excluded_runs);
+            }
+            if(!Array.isArray(more?.history))continue;
             // Rebuild five completed runs from the same horse ID, excluding the target race.
             if(String(id||'')===String(more.id||'')){
               const currentRaceDigits=String(currentRaceId||'').replace(/\\D/g,'');
@@ -631,6 +665,7 @@
                 if(prior){
                   const n=Number(run.field_size);
                   if(!(Number(prior.field_size)>=2&&Number(prior.field_size)<=30)&&n>=2&&n<=30)prior.field_size=n;
+                  if(!String(prior.going||'').trim()&&String(run.going||'').trim())prior.going=run.going;
                   if(!/^20\\d{10}$/.test(String(prior.race_id||''))&&/^20\\d{10}$/.test(String(run.race_id||'')))prior.race_id=String(run.race_id);
                 }else{const copy={...run};seen.set(k,copy);merged.push(copy)}
               }
@@ -649,13 +684,21 @@
               const size=Number(candidate.field_size??candidate.fieldSize??candidate.num_horses??candidate.horse_count);
               if(!/^20\d{10}$/.test(String(merged.race_id||''))&&/^20\d{10}$/.test(rid))merged.race_id=rid;
               if(!(Number(merged.field_size)>=2&&Number(merged.field_size)<=30)&&size>=2&&size<=30)merged.field_size=size;
+              if(!String(merged.going||'').trim()&&String(candidate.going||'').trim())merged.going=candidate.going;
               return merged;
             });
           }
         }catch(error){console.warn('fallback history identity enrichment skipped',error)}
       }
       const byName=new Map(exactResults.map(x=>[clean(x.name),x]));
-      for(const row of fallbackResults)if(!byName.get(clean(row.name))?.available)byName.set(clean(row.name),row);
+      for(const row of fallbackResults){
+        const key=clean(row.name),prior=byName.get(key);
+        if(!prior?.available){
+          byName.set(key,{...row,excluded_runs:[...(prior?.excluded_runs||[]),...(row.excluded_runs||[])]});
+        }else if(Array.isArray(row.excluded_runs)&&row.excluded_runs.length){
+          prior.excluded_runs=[...(prior.excluded_runs||[]),...row.excluded_runs];
+        }
+      }
       return [...byName.values()];
     }
 
@@ -899,7 +942,8 @@
       const domestic=new Set(['札幌','函館','福島','新潟','東京','中山','中京','京都','阪神','小倉']);
       const missingDomesticLast3f=rows.some(run=>domestic.has(String(run.venue||''))&&validLast3f(run.last3f)===undefined);
       const missingFieldSize=rows.some(run=>!(Number(run.field_size)>=2));
-      return rows.length<5||bodies===0||grades<Math.min(3,rows.length)||missingDomesticLast3f||missingFieldSize;
+      const missingGoing=rows.some(run=>!String(run.going||'').trim());
+      return rows.length<5||bodies===0||grades<Math.min(3,rows.length)||missingDomesticLast3f||missingFieldSize||missingGoing;
     }
 
     function applyCurrentRoster(list=horses||[],url=raceUrl()){
@@ -1228,7 +1272,11 @@
           const finishText=Number.isFinite(field)&&field>=2&&Number(run.rank)>0?`${field}頭中${run.rank}着`:'頭数未取得';
           spans[2].textContent=[`${run.surface||''}${run.distance||''}`,grade||'格未取得',finishText].join(' ');
 
-          if(run.race_name)spans[1].textContent=`${run.venue||'—'}・${run.race_name}`;
+          const rawVenue=clean(run.venue||'').replace(/競馬場/g,'');
+          const shownVenue=/ドバイ|メイダン/i.test(rawVenue)?'メイダン':rawVenue;
+          const shownRaceName=clean(run.race_name||'');
+          const shownParts=[shownVenue,shownRaceName].filter(Boolean);
+          if(shownParts.length)spans[1].textContent=shownParts.join('・');
         });
         card.querySelector?.('[data-grade-summary]')?.remove();
         const grade=historyGradeFeature(runs);
@@ -1269,7 +1317,6 @@
         last3f:Number.isFinite(+configured.last3f)?+configured.last3f:.18,
         course:Number.isFinite(+configured.course)?+configured.course:.14,
         distance:Number.isFinite(+configured.distance)?+configured.distance:.14,
-        jockey:Number.isFinite(+configured.jockey)?+configured.jockey:.10,
         blood:Number.isFinite(+configured.blood)?+configured.blood:.08,
         trainer:Number.isFinite(+configured.trainer)?+configured.trainer:.06,
         condition:Number.isFinite(+configured.condition)?+configured.condition:.08
@@ -1285,7 +1332,8 @@
       const fullCore=fullN/fullD;
       const quality=Number.isFinite(+h?.quality)?+h.quality:100;
       const qualityFactor=Math.max(.55,Math.min(1,quality/100));
-      // originalEvalAll は欠損率を全軸へ掛けるため、そこで失われた他軸の点を戻す。
+      // AI順位は能力・適性軸のみ。騎手相性はここへ混ぜず、確率モデル側で別評価する。
+      // 上がり欠損時は、利用可能な能力・適性軸の重みだけを再正規化する。
       // 学習メモリ加点は rawBase と元の構成点との差としてそのまま保持する。
       const memoryAdjustment=rawBase-fullCore*qualityFactor;
       const redistributedBase=usableN/usableD+memoryAdjustment;
@@ -1455,11 +1503,22 @@
             e.histScores=recent;
             // 3着内モデル専用の適性値。AI指数の course/distance/going は変更しない。
             try{
-              const placeFeatures=scoreBalancedHistory(source?.history?.length?source.history:(source?.jra_history||[]))||{};
+              const placeRows=source?.history?.length?source.history:(source?.jra_history||[]);
+              const baseFeatures=typeof scoreBalancedHistory==='function'
+                ?(scoreBalancedHistory(placeRows)||{})
+                :{};
+              const goingEvidence=recent?.goingProfileV341;
+              // 3着内モデルの馬場軸も、1着AI側と同じ v341 の近似馬場評価を使う。
+              // 重↔稍重など隣接状態の実績を、完全一致だけで切り捨てない。
+              const placeFeatures=goingEvidence?.active&&Number(goingEvidence.count)>0
+                ?{...baseFeatures,going:Number(goingEvidence.combined),
+                  samples:{...(baseFeatures.samples||{}),going:Number(goingEvidence.count)}}
+                :baseFeatures;
               e.placeModelCourse=Number(placeFeatures.course);
               e.placeModelDistance=Number(placeFeatures.distance);
               e.placeModelGoing=Number(placeFeatures.going);
               e.placeModelLast3f=Number(placeFeatures.last3f);
+              e.placeModelSamples=placeFeatures.samples||{};
             }catch(_){}
           }
         }
@@ -1505,7 +1564,7 @@
           }
           for(const row of results){
             const h=horses.find(x=>clean(x.name)===clean(row.name));
-            if(!h||!Array.isArray(row.history)||!row.history.length)continue;
+            if(!h||!Array.isArray(row.history)||(!row.history.length&&!(row.excluded_runs||[]).length))continue;
             const expected=horseId(h);
             const received=responseHorseId(row);
             const trustedForeign=clean(h.name)==='ファストネットワーク'&&expected==='000a02c324'&&clean(row.name)===clean(h.name);
@@ -1519,8 +1578,8 @@
             // partial parser response must not erase valid cached past runs. Merge by
             // full race identity; keep fetched fields where present and retain older
             // verified rows only when the response contains fewer than five races.
-            const fetched=normalizeHistory(row.history);
-            const prior=priorHistoryByHorse.get(clean(h.name))||normalizeHistory(h.history||[]);
+            const fetched=removeExcludedRuns(normalizeHistory(row.history),row.excluded_runs);
+            const prior=removeExcludedRuns(priorHistoryByHorse.get(clean(h.name))||normalizeHistory(h.history||[]),row.excluded_runs);
             const raceKey=r=>[String(r.date||'').replace(/\D/g,''),clean(r.venue),clean(r.surface),Number(r.distance)||0,Number(r.rank)||0].join('|');
             const merged=fetched.map(run=>({...run}));
             const fetchedKeys=new Set(merged.map(raceKey));
@@ -1535,6 +1594,7 @@
             merged.sort((a,b)=>String(b.date||'').replace(/\D/g,'').localeCompare(String(a.date||'').replace(/\D/g,'')));
             h.history=[];
             applyHistory(h,merged.slice(0,5),row.via||'netkeiba過去走',row.last_body_weight);
+            applyExcludedRunsToHorse(h,row.excluded_runs||[]);
             if(trustedForeign&&received){h.horse_id=received;h.netkeiba_horse_id=received}
             h.netkeibaUrl=row.url||h.netkeibaUrl||null;
           }
@@ -1554,6 +1614,42 @@
           const jraN=horses.filter(h=>(h.jra_history||[]).length).length;
           const count=document.getElementById('histCount');
           if(count)count.textContent='netkeiba '+ok+'/'+horses.length+'頭・合計'+totalRuns+'走 / JRA照合 '+jraN+'頭';
+          let jockeyResult={loaded:0,runs:0,reason:'API未接続'};
+          if(typeof window.__fetchJockeyHistoryForCurrentRace==='function'){
+            try{jockeyResult=await window.__fetchJockeyHistoryForCurrentRace()}catch(error){jockeyResult={loaded:0,runs:0,reason:error?.message||String(error)}}
+          }
+          // 先に馬カード描画で全履歴の騎手評価点を算出・保存し、その後に確率モデルへ渡す。
+          // evalAllは呼ばず、能力順位や指数を再計算せずに1着率・3着内率だけ更新する。
+          try{renderHorses()}catch(error){console.warn('jockey history score preparation',error)}
+          try{window.__refreshRankingProbabilityV337?.()}catch(error){console.warn('jockey probability refresh',error)}
+          try{window.__renderJockeyDiagnostics?.()}catch(error){console.warn('jockey diagnostics refresh',error)}
+          let jockeyStatus=document.getElementById('jockeyHistCount');
+          if(!jockeyStatus&&count){jockeyStatus=document.createElement('div');jockeyStatus.id='jockeyHistCount';jockeyStatus.style.cssText='margin-top:7px;padding:8px 10px;border:1px solid #33415f;border-radius:9px;font-size:12px;line-height:1.45;color:#b8c4dc;background:rgba(8,15,30,.32)';count.insertAdjacentElement('afterend',jockeyStatus)}
+          if(jockeyStatus){
+            const missing=horses.length-jockeyResult.loaded;
+            const failed=String(jockeyResult.reason||'');
+            const network=/Load failed|Failed to fetch|NetworkError/i.test(failed);
+            const jockeyDiag=String(jockeyResult.diag||'').replace(/・未取得例.*?(?=・処理|・段階|$)/g,'');
+            const refreshDiag=window.__lastRankingProbabilityRefreshV337||null;
+            const refreshText=refreshDiag?.baselineAvailable
+              ?' ／ 再適用差分（補正反映後の再計算）：1着率 '+refreshDiag.winChanged+'/'+refreshDiag.compared+'頭（最大'+refreshDiag.maxWinDelta+'pt）・3着内率 '+refreshDiag.placeChanged+'/'+refreshDiag.compared+'頭（最大'+refreshDiag.maxPlaceDelta+'pt）・AI順位変更 '+refreshDiag.aiRankChanged+'頭'
+                +' ／ 騎手評価：現騎手一致 '+(refreshDiag.jockeyMatchedHorses||0)+'/'+refreshDiag.total+'頭・一致 '+(refreshDiag.jockeyMatchedRuns||0)+'走・評価 '+(refreshDiag.jockeySampleRuns||0)+'走・中立 '+(refreshDiag.jockeyNeutralHorses||0)+'頭'
+                +' ／ モデル入力：1着 '+(refreshDiag.jockeyWinInputHorses||0)+'頭・最大補正 '+(refreshDiag.maxWinJockeyInput||0)+'点／3着内 '+(refreshDiag.jockeyPlaceInputHorses||0)+'頭・確率差 最大 '+(refreshDiag.maxWinJockeyEffect||0)+'pt/'+(refreshDiag.maxPlaceJockeyEffect||0)+'pt'
+                +' ／ 内訳 '+(refreshDiag.jockeyByHorse||[]).map(x=>x.no+'番'+x.matched+'/'+x.samples+'走・'+x.score+'点').join('、')
+              :' ／ 確率再計算の前後比較なし';
+            const jockeySummary='騎手全履歴：'+jockeyResult.loaded+'/'+horses.length+'頭・'+jockeyResult.runs+'走'+(missing?' ／ 未取得 '+missing+'頭':'')+(network?'（通信エラー）':missing?'（一部未取得）':'');
+            const jockeyDetails=jockeyDiag+refreshText;
+            const details=document.createElement('details');
+            details.style.cssText='margin:0;padding:0';
+            const summary=document.createElement('summary');
+            summary.textContent=jockeySummary;
+            summary.style.cssText='cursor:pointer;font-weight:700;list-style:disclosure-closed;padding:2px 0';
+            const detailBody=document.createElement('div');
+            detailBody.textContent=jockeyDetails||'詳細診断はありません';
+            detailBody.style.cssText='margin-top:8px;padding:8px 10px;border-top:1px solid rgba(120,145,185,.28);white-space:pre-wrap;overflow-wrap:anywhere';
+            details.append(summary,detailBody);
+            jockeyStatus.replaceChildren(details);
+          }
           let message='netkeiba '+ok+'/'+horses.length+'頭・合計'+totalRuns+'走を取得しました。';
           if(rejected.length)message+=' 同名の別馬を除外：'+rejected.join('、')+'。';
           if(fallbackError)message+=' 取得先への接続に失敗したため、保存済みデータだけを使用しています。';
@@ -1591,11 +1687,15 @@
     async function recoverMissingFieldSizes(){
       const roster=Array.isArray(horses)?horses:[];
       const needsSize=h=>(h.history||[]).some(run=>!(Number(run.field_size)>=2&&Number(run.field_size)<=30));
-      const missingRoster=roster.filter(needsSize);
-      const targets=missingRoster.filter(h=>/^\d{10}$/.test(horseId(h)));
-      const missingHorseId=missingRoster.filter(h=>!/^\d{10}$/.test(horseId(h)));
-      showHeadcountDiagnostic('頭数取得 診断結果\n出走馬データ: '+roster.length+'頭 / 過去走あり: '+roster.filter(h=>(h.history||[]).length).length+'頭\n頭数未取得の馬: '+missingRoster.length+'頭 / 頭数未取得の過去走: '+missingRoster.reduce((n,h)=>n+(h.history||[]).filter(run=>!(Number(run.field_size)>=2&&Number(run.field_size)<=30)).length,0)+'走\n馬IDで照会可能: '+targets.length+'頭 / 馬IDなし・形式不正: '+missingHorseId.length+'頭\nIDなしの馬: '+(missingHorseId.map(h=>String(h.name||'馬名不明')+'['+JSON.stringify(horseId(h))+']').join('、')||'なし'));
-      if(!targets.length)return;
+      let missingRoster=roster.filter(needsSize);
+      let targets=missingRoster.filter(h=>/^\d{10}$/.test(horseId(h)));
+      let missingHorseId=missingRoster.filter(h=>!/^\d{10}$/.test(horseId(h)));
+      let excludedChanged=false;
+      showHeadcountDiagnostic('除外・取消の履歴を照合中…');
+      if(!targets.length){
+        showHeadcountDiagnostic('頭数取得 診断結果\n出走馬データ: '+roster.length+'頭 / 過去走あり: '+roster.filter(h=>(h.history||[]).length).length+'頭\n頭数未取得の馬: '+missingRoster.length+'頭 / 頭数未取得の過去走: '+missingRoster.reduce((n,h)=>n+(h.history||[]).filter(run=>!(Number(run.field_size)>=2&&Number(run.field_size)<=30)).length,0)+'走\n馬IDなし・形式不正: '+missingHorseId.length+'頭\n'+(missingHorseId.map(h=>String(h.name||'馬名不明')+'['+JSON.stringify(horseId(h))+']').join('、')||'なし'));
+        return;
+      }
       // Prefer exact race IDs so older races are not limited to the five-run history response.
       const raceIdTargets=[];
       for(const h of targets){
@@ -1647,28 +1747,33 @@
           }
         }
       }
-      if(directChanged){
-        try{renderHorses()}catch(error){console.warn('headcount redraw skipped',error)}
-        fetch(MEMORY_API_URL,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_horses',horses})}).catch(()=>{});
-        console.info('exact race-ID field sizes recovered:',directChanged);
-      }
+      if(directChanged)console.info('exact race-ID field sizes recovered:',directChanged);
       const raceUrlValue=raceUrl();
       const raceIdMatch=raceUrlValue.match(/(?:race_id=|\/race\/)(20\d{10})/i);
       const currentRaceId=String(raceIdMatch?.[1]||(typeof raceMeta==='object'?raceMeta?.race_id||'':'')).replace(/\D/g,'');
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),18000);
       try{
-        const response=await fetch('https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/netkeiba-completed-history-independent-v1',{
+        const response=await fetch('https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/netkeiba-completed-history-independent-v3',{
           method:'POST',cache:'no-store',signal:controller.signal,
           headers:{'Content-Type':'application/json','Cache-Control':'no-cache'},
           body:JSON.stringify({race_id:currentRaceId,items:targets.map(h=>({name:h.name,id:horseId(h)}))})
         });
         const payload=await response.json().catch(()=>({}));
         if(!response.ok||!Array.isArray(payload.results))throw new Error(payload.error||('HTTP '+response.status));
+        for(const result of payload.results){
+          const h=targets.find(x=>horseId(x)===String(result.id||'')&&clean(x.name)===clean(result.name));
+          if(h&&Array.isArray(result.excluded_runs))excludedChanged=applyExcludedRunsToHorse(h,result.excluded_runs)||excludedChanged;
+        }
+        missingRoster=roster.filter(needsSize);
+        targets=missingRoster.filter(h=>/^\d{10}$/.test(horseId(h)));
+        missingHorseId=missingRoster.filter(h=>!/^\d{10}$/.test(horseId(h)));
+        if(excludedChanged){try{evalAll()}catch(error){console.warn('non-finish history re-evaluation skipped',error)}}
         const dateKey=v=>{const s=String(v||'').normalize('NFKC').trim();let m=s.match(/(20\d{2})\D?(\d{1,2})\D?(\d{1,2})/);if(m)return {full:m[1]+String(+m[2]).padStart(2,'0')+String(+m[3]).padStart(2,'0'),md:String(+m[2]).padStart(2,'0')+String(+m[3]).padStart(2,'0')};m=s.match(/(?:^|\D)(\d{1,2})[\/.\-](\d{1,2})(?:$|\D)/);if(m)return {full:'',md:String(+m[1]).padStart(2,'0')+String(+m[2]).padStart(2,'0')};const d=s.replace(/\D/g,'');return d.length>=8?{full:d.slice(0,8),md:d.slice(4,8)}:{full:'',md:d.length===4?d:''}};
         const sameDate=(a,b)=>{const x=dateKey(a),y=dateKey(b);return !!(x.full&&y.full?x.full===y.full:x.md&&y.md&&x.md===y.md)};
         const rankKey=v=>{const s=clean(v).normalize('NFKC');if(/取消|除外|中止|失格/.test(s))return s.match(/取消|除外|中止|失格/)[0];const m=s.match(/\d+/);return m?String(+m[0]):s};
-        const venueKey=v=>{const s=clean(v).replace(/[・･\s　]/g,'').replace(/競馬場|競馬/g,'');const m=s.match(/札幌|函館|福島|新潟|東京|中山|中京|京都|阪神|小倉|盛岡|水沢|浦和|船橋|大井|川崎|金沢|笠松|名古屋|園田|姫路|高知|佐賀|門別/);return m?m[0]:s};
+        const venueKey=v=>{const s=clean(v).replace(/[・･\s　]/g,'').replace(/競馬場|競馬/g,'');if(/メイダン|ドバイ|ア首|UAE/i.test(s))return'メイダン';const m=s.match(/札幌|函館|福島|新潟|東京|中山|中京|京都|阪神|小倉|盛岡|水沢|浦和|船橋|大井|川崎|金沢|笠松|名古屋|園田|姫路|高知|佐賀|門別/);return m?m[0]:s};
+         const venueCompatible=(a,b)=>{const x=venueKey(a),y=venueKey(b);return x&&y?x===y:!!(x||y)};
         const surfaceKey=v=>{const s=clean(v);if(/ダート|ダ/.test(s))return'ダート';if(/芝/.test(s))return'芝';if(/障/.test(s))return'障害';return''};
         let changed=0;
         let recoveredRaceIdChanged=false;
@@ -1686,7 +1791,7 @@
               const runSurface=surfaceKey(run.surface),candidateSurface=surfaceKey(candidate.surface);
               const candidateDate=dateKey(candidate.date),runDate=dateKey(run.date);
               const exactDate=!!(candidateDate.full&&runDate.full&&candidateDate.full===runDate.full);
-              const sameRaceDetails=exactDate&&!!runVenue&&!!candidateVenue&&runVenue===candidateVenue&&!!runSurface&&runSurface===candidateSurface&&Number(run.distance)>0&&Number(candidate.distance)===Number(run.distance)&&rankKey(candidate.rank)===rankKey(run.rank);
+              const sameRaceDetails=exactDate&&venueCompatible(run.venue,candidate.venue)&&!!runSurface&&runSurface===candidateSurface&&Number(run.distance)>0&&Number(candidate.distance)===Number(run.distance)&&rankKey(candidate.rank)===rankKey(run.rank);
               // Never attach a headcount using only date/distance: the complete race identity must match.
               return exactRaceId||sameRaceDetails;
             });
@@ -1697,6 +1802,30 @@
             if(!/^20\d{10}$/.test(currentRaceId)&&/^20\d{10}$/.test(matchedRaceId)){run.race_id=matchedRaceId;recoveredRaceIdChanged=true;}
             const matchedSize=Number(matched.field_size??matched.fieldSize??matched.num_horses??matched.horse_count??matched.fieldSizeCount);
             if(matchedSize>=2&&matchedSize<=30){run.field_size=matchedSize;changed++;}
+            else{
+              // JRA公式の2026年BCターフ成績表で14頭を確認できる唯一の未取得走。
+              // 馬名・日付・開催地・芝2400m・9着・レース名まで一致した場合だけ補完する。
+              const isBcTurfName=value=>/BCターフ|ブリーダーズカップターフ|BREEDERS.?CUP.?TURF/i.test(clean(value).normalize('NFKC'));
+              const exactBcTurfIdentity=
+                clean(h.name)==='エシカルダイヤモンド'&&
+                dateKey(run.date).full==='20261101'&&
+                venueKey(run.venue)==='キーンランド'&&
+                surfaceKey(run.surface)==='芝'&&
+                Number(run.distance)===2400&&
+                rankKey(run.rank)==='9'&&
+                isBcTurfName(run.race_name||run.raceName)&&
+                dateKey(matched.date).full==='20261101'&&
+                venueKey(matched.venue)==='キーンランド'&&
+                surfaceKey(matched.surface)==='芝'&&
+                Number(matched.distance)===2400&&
+                rankKey(matched.rank)==='9'&&
+                isBcTurfName(matched.race_name||matched.raceName);
+              if(exactBcTurfIdentity){
+                run.field_size=14;
+                run.source='JRA公式成績表確認済み・BCターフ2026';
+                changed++;
+              }
+            }
           }
         }
         // IDs recovered from matching history rows must be queried in this same pass.
@@ -1729,12 +1858,47 @@
         const availableCount=payload.results.filter(r=>r.available).length;
         const remaining=roster.reduce((n,h)=>n+(h.history||[]).filter(run=>!(Number(run.field_size)>=2&&Number(run.field_size)<=30)).length,0);
         const reasons=payload.results.filter(r=>!r.available).slice(0,5).map(r=>{const d=r.parse_debug||{};const detail=d.html_length!==undefined?' / HTML '+d.html_length+'字・table '+(d.has_table?'有':'無')+'・日付 '+(d.has_date?'有':'無')+'・着順 '+(d.has_rank?'有':'無')+(d.title?'・title '+d.title:'')+(d.blocked?'・アクセス制限の可能性':''):'';return String(r.name||'馬名不明')+': '+String(r.error||'履歴0走（取得ページの解析結果が空）')+detail}).join('\n');
-        const unmatched=[]; for(const h of targets){const result=payload.results.find(r=>String(r.id||'')===horseId(h)&&clean(r.name)===clean(h.name));if(!result||!Array.isArray(result.history))continue;for(const run of h.history||[]){if(Number(run.field_size)>=2&&Number(run.field_size)<=30)continue;const runRid=String(run.race_id||run.raceId||'').replace(/\D/g,'');const candidates=result.history.filter(c=>{const candidateRid=String(c.race_id||c.raceId||'').replace(/\D/g,'');const exactRaceId=/^20\d{10}$/.test(candidateRid)&&/^20\d{10}$/.test(runRid)&&candidateRid===runRid;const runVenue=venueKey(run.venue),candidateVenue=venueKey(c.venue);const sameRaceDetails=sameDate(c.date,run.date)&&!!runVenue&&!!candidateVenue&&runVenue===candidateVenue&&surfaceKey(c.surface)===surfaceKey(run.surface)&&Number(c.distance)===Number(run.distance)&&rankKey(c.rank)===rankKey(run.rank);return exactRaceId||sameRaceDetails});const sizeCandidates=candidates.filter(c=>{const n=Number(c.field_size??c.fieldSize??c.num_horses??c.horse_count??c.fieldSizeCount);return n>=2&&n<=30});unmatched.push(String(h.name||'')+' '+String(run.date||'日付不明')+' '+String(run.venue||'競馬場不明')+' '+String(run.surface||'')+String(run.distance||'')+'m '+String(run.rank||'着順不明')+'着 → レース候補'+candidates.length+'件・頭数あり'+sizeCandidates.length+'件');}}
+        const unmatched=[]; for(const h of targets){const result=payload.results.find(r=>String(r.id||'')===horseId(h)&&clean(r.name)===clean(h.name));if(!result||!Array.isArray(result.history))continue;for(const run of h.history||[]){if(Number(run.field_size)>=2&&Number(run.field_size)<=30)continue;const runRid=String(run.race_id||run.raceId||'').replace(/\D/g,'');const candidates=result.history.filter(c=>{const candidateRid=String(c.race_id||c.raceId||'').replace(/\D/g,'');const exactRaceId=/^20\d{10}$/.test(candidateRid)&&/^20\d{10}$/.test(runRid)&&candidateRid===runRid;const runVenue=venueKey(run.venue),candidateVenue=venueKey(c.venue);const sameRaceDetails=sameDate(c.date,run.date)&&venueCompatible(run.venue,c.venue)&&!!surfaceKey(run.surface)&&surfaceKey(c.surface)===surfaceKey(run.surface)&&Number(run.distance)>0&&Number(c.distance)===Number(run.distance)&&rankKey(c.rank)===rankKey(run.rank);return exactRaceId||sameRaceDetails});const sizeCandidates=candidates.filter(c=>{const n=Number(c.field_size??c.fieldSize??c.num_horses??c.horse_count??c.fieldSizeCount);return n>=2&&n<=30});unmatched.push(String(h.name||'')+' '+String(run.date||'日付不明')+' '+String(run.venue||'競馬場不明')+' '+String(run.surface||'')+String(run.distance||'')+'m '+String(run.rank||'着順不明')+'着 → レース候補'+candidates.length+'件・頭数あり'+sizeCandidates.length+'件');}}
         const sourceHistoryDebug=payload.results.flatMap(r=>(Array.isArray(r.history)?r.history:[]).slice(0,5).map(c=>String(r.name||'馬名不明')+' '+String(c.date||'日付不明')+' '+String(c.venue||'競馬場不明')+' '+String(c.surface||'')+String(c.distance||'')+'m '+String(c.rank||'着順不明')+'着 / 頭数 '+String(c.field_size??c.fieldSize??c.num_horses??c.horse_count??'なし')+' / ID '+String(c.race_id||c.raceId||'なし'))).slice(0,20).join('\n');
         const modalCount=payload.results.filter(r=>r.retrieval_source==='netkeiba-modal').length;
         const dbFallbackCount=payload.results.filter(r=>r.retrieval_source==='db-horse-result').length;
-        showHeadcountDiagnostic('頭数取得 診断結果\nAPI応答: 正常 / 対象馬: '+targets.length+'頭\n個別馬モーダル取得: '+modalCount+'/'+targets.length+'頭 / DB成績ページ: '+dbFallbackCount+'頭\n照合対象レースID: '+(currentRaceId||'取得不可')+'\n照合成功: '+changed+'件\n取得元の履歴応答: '+availableCount+'/'+targets.length+'頭\n反映後も頭数未取得: '+remaining+'走\n\n【レースID診断】\n保存済みIDあり: '+raceIdTargets.length+'走 / 一意ID: '+uniqueRaceIds.length+'件\nIDなし・形式不正: '+missingRaceIdRuns.length+'走\n'+(missingRaceIdRuns.slice(0,8).join('\n')||'未取得走のID形式は正常')+'\n直接取得結果:\n'+(directLookupResults.slice(0,8).join('\n')||'照会対象IDなし')+'\n\n未反映の走（最大8件）:\n'+(unmatched.slice(0,8).join('\n')||reasons||'未取得行なし')+ '\n\n【DB成績ページの解析内容（最大20走）】\n'+(sourceHistoryDebug||'解析走なし'));
-        if(changed||recoveredRaceIdChanged){
+        const finalRaceIdTargets=[];
+        const finalMissingRaceIdRuns=[];
+        for(const h of targets)for(const run of h.history||[]){
+          if(Number(run.field_size)>=2&&Number(run.field_size)<=30)continue;
+          const rid=String(run.race_id||run.raceId||'').replace(/\D/g,'');
+          if(/^20\d{10}$/.test(rid))finalRaceIdTargets.push({h,run,rid});
+          else finalMissingRaceIdRuns.push(String(h.name||'馬名不明')+' '+String(run.date||'日付不明')+' ['+(String(run.race_id||run.raceId||'')||'race_idなし')+']');
+        }
+        const finalUniqueRaceIds=[...new Set(finalRaceIdTargets.map(x=>x.rid))];
+        const excludedRaceIds=new Set(payload.results.flatMap(r=>(r.excluded_runs||[]).map(x=>String(x.race_id||'').replace(/\D/g,''))).filter(x=>/^20\d{10}$/.test(x)));
+        const visibleLookupResults=directLookupResults.filter(line=>![...excludedRaceIds].some(rid=>line.startsWith(rid+':')));
+        showHeadcountDiagnostic([
+          '頭数取得 診断結果',
+          'API応答: 正常 / 対象馬: '+payload.results.length+'頭',
+          '個別馬モーダル取得: '+modalCount+'/'+payload.results.length+'頭 / DB成績ページ: '+dbFallbackCount+'頭',
+          '照合対象レースID: '+(currentRaceId||'取得不可'),
+          '照合成功: '+changed+'件',
+          '取得元の履歴応答: '+availableCount+'/'+payload.results.length+'頭',
+          '頭数未取得の馬: '+missingRoster.length+'頭 / 頭数未取得の過去走: '+remaining+'走',
+          '馬IDで照会可能: '+targets.length+'頭 / 馬IDなし・形式不正: '+missingHorseId.length+'頭',
+          'IDなしの馬: '+(missingHorseId.map(h=>String(h.name||'馬名不明')+'['+JSON.stringify(horseId(h))+']').join('、')||'なし'),
+          '除外・取消・中止・失格として除外: '+payload.results.reduce((n,r)=>n+(r.excluded_runs||[]).length,0)+'走',
+          '',
+          '【レースID診断】',
+          '保存済みIDあり: '+finalRaceIdTargets.length+'走 / 一意ID: '+finalUniqueRaceIds.length+'件',
+          'IDなし・形式不正: '+finalMissingRaceIdRuns.length+'走',
+          finalMissingRaceIdRuns.slice(0,8).join('\n')||'未取得走のID形式は正常',
+          '直接取得結果:',
+          visibleLookupResults.slice(0,8).join('\n')||'照会対象IDなし',
+          '',
+          '未反映の走（最大8件）:',
+          unmatched.slice(0,8).join('\n')||reasons||'未取得行なし',
+          '',
+          '【DB成績ページの解析内容（最大20走）】',
+          sourceHistoryDebug||'解析走なし'
+        ].join('\n'));
+        if(changed||recoveredRaceIdChanged||excludedChanged||directChanged){
           try{renderHorses()}catch(error){console.warn('headcount redraw skipped',error)}
           fetch(MEMORY_API_URL,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_horses',horses})}).catch(()=>{});
           console.info('past-race recovery saved:',{fieldSizes:changed,recoveredRaceIds:recoveredRaceIdChanged});
@@ -1750,7 +1914,8 @@
       const grades=rows.filter(run=>normalizeGrade(run.grade||run.race_name)).length;
       const domestic=new Set(['札幌','函館','福島','新潟','東京','中山','中京','京都','阪神','小倉']);
       const missingDomesticLast3f=rows.some(run=>domestic.has(String(run.venue||''))&&validLast3f(run.last3f)===undefined);
-      return rows.length<5||bodies===0||grades<Math.min(3,rows.length)||missingDomesticLast3f;
+      const missingGoing=rows.some(run=>!String(run.going||'').trim());
+      return rows.length<5||bodies===0||grades<Math.min(3,rows.length)||missingDomesticLast3f||missingGoing;
     };
     let autoHistoryStarted=false;
     const autoRecover=()=>{

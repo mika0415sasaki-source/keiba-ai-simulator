@@ -8,13 +8,22 @@
   const keyNums=arr=>arr.map(Number).sort((a,b)=>a-b).join('-');
   const keyH=arr=>keyNums(arr.map(h=>+h.no));
 
-  function hs(){try{return Array.isArray(evaluated)?[...evaluated].sort((x,y)=>(Number(y?.winP)||0)-(Number(x?.winP)||0)||(Number(y?.score)||0)-(Number(x?.score)||0)||(+x?.no||999)-(+y?.no||999)).slice(0,Math.min(6,evaluated.length)):[]}catch(_){return[]}}
+  const winOrder=rows=>[...rows].sort((x,y)=>(Number(y?.winP)||0)-(Number(x?.winP)||0)||(Number(y?.score)||0)-(Number(x?.score)||0)||(+x?.no||999)-(+y?.no||999));
+  const topWin6=()=>{try{return Array.isArray(evaluated)?winOrder(evaluated).slice(0,6):[]}catch(_){return[]}};
+  const candidatePool8=()=>{try{
+    if(!Array.isArray(evaluated))return[];
+    const base=winOrder(evaluated).slice(0,6),seen=new Set(base.map(h=>+h.no));
+    const place=[...evaluated].sort((x,y)=>(Number(x?.placeProbabilityRankV337)||999)-(Number(y?.placeProbabilityRankV337)||999)||(Number(y?.place)||0)-(Number(x?.place)||0)||(Number(y?.placeModelScoreV337)||0)-(Number(x?.placeModelScoreV337)||0)||(+x?.no||999)-(+y?.no||999));
+    for(const h of place){if(base.length>=8)break;const no=+h?.no;if(!Number.isFinite(no)||seen.has(no))continue;base.push(h);seen.add(no)}
+    return base;
+  }catch(_){return[]}};
+  function hs(){return candidatePool8()}
   function combos(arr,n){const out=[];const rec=(st,p)=>{if(p.length===n){out.push(p);return}for(let i=st;i<arr.length;i++)rec(i+1,[...p,arr[i]])};rec(0,[]);return out}
   function wideOdds(c){try{return num(wideOddsFor(c))}catch(_){return null}}
   function trioOdds(c){try{return num(trioOddsFor(c))}catch(_){return null}}
 
   function shape(){
-    const a0=hs();if(a0.length<3)return {strong:false,chaos:false,severe:false};
+    const a0=topWin6();if(a0.length<3)return {strong:false,chaos:false,severe:false};
     const a=[...a0].sort((x,y)=>(Number(y?.winP)||0)-(Number(x?.winP)||0)||(Number(y?.score)||0)-(Number(x?.score)||0)||(+x?.no||999)-(+y?.no||999));
     const s1=+a[0].score||0,s2=+a[1].score||0,s3=+a[2].score||0,s6=+a[a.length-1].score||0;
     const p1=+a[0].winP||0,p3=+a[2].winP||0;
@@ -73,13 +82,31 @@
   function stableOrder(pool,a,mode){
     const out=[],seen=new Set();
     const add=x=>{if(x&&!seen.has(x.key)){seen.add(x.key);out.push(x)}};
-    pool.filter(x=>x.r.includes(0)&&x.r.includes(1)).forEach(add);
     if(mode==='form'){
-      add(pool.find(x=>x.r.includes(0)&&!x.r.includes(1)&&x.r.includes(2)&&x.r.includes(3)));
-      add(pool.find(x=>!x.r.includes(0)&&x.r.includes(1)&&x.r.includes(2)&&x.r.includes(3)));
-      add(pool.find(x=>x.r.includes(0)&&!x.r.includes(1)&&x.tier<=2&&!seen.has(x.key)));
-      add(pool.find(x=>!x.r.includes(0)&&x.r.includes(1)&&x.tier<=2&&!seen.has(x.key)));
+      // 推奨候補は、上位2頭の組み合わせだけに偏らないよう馬ごとの採用回数を分散する。
+      // 既存のtrioItemスコアは維持し、ここでは組み合わせの選定順だけを調整する。
+      const counts=new Map(),rankByNo=new Map(a.map((h,i)=>[+h.no,i]));
+      const coverageValue=x=>x.c.reduce((sum,h)=>{
+        const no=+h.no,count=counts.get(no)||0,rank=rankByNo.get(no)??99;
+        const placeRank=Number(h.placeProbabilityRankV337)||99;
+        const newHorse=count===0;
+        const rankBonus=Math.max(0,8-rank)*2+Math.max(0,8-placeRank)*3;
+        return sum+(newHorse?100+rankBonus:count===1?12:0);
+      },0);
+      const remaining=[...pool];
+      while(remaining.length){
+        remaining.sort((x,y)=>{
+          const sx=coverageValue(x)+x.score/100;
+          const sy=coverageValue(y)+y.score/100;
+          return sy-sx||y.score-x.score||x.key.localeCompare(y.key);
+        });
+        const chosen=remaining.shift();
+        add(chosen);
+        chosen.c.forEach(h=>{const no=+h.no;counts.set(no,(counts.get(no)||0)+1)});
+      }
+      return out;
     }
+    pool.filter(x=>x.r.includes(0)&&x.r.includes(1)).forEach(add);
     const covered=()=>new Set(out.flatMap(x=>x.c.map(h=>+h.no)));
     while(out.length<pool.length){
       const cv=covered(),missing=a.map(h=>+h.no).filter(n=>!cv.has(n));
@@ -95,7 +122,7 @@
     if(mode==='axis')return {candidates:full,ordered:stableOrder(full,a,mode)};
     const stdKeys=standardFormationKeys(a),standard=full.filter(x=>stdKeys.has(x.key)),expanded=full.filter(x=>!stdKeys.has(x.key));
     const baseOrder=stableOrder(standard,a,mode),extraOrder=stableOrder(expanded,a,mode);
-    const candidates=cap>1500?[...baseOrder,...extraOrder]:baseOrder;
+    const candidates=[...baseOrder,...extraOrder];
     return {candidates,ordered:candidates};
   }
 
