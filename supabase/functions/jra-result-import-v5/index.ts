@@ -147,7 +147,7 @@ function cancelledHorseCount(html:string,kind:"jra"|"netkeiba"){
   const names=new Set<string>();
   for(const m of table[1].matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)){
     const row=m[0],plain=strip(row);
-    if(!/(?:取消|競走除外|除外)/.test(plain))continue;
+    if(!/(?:取消|競走除外|除外|中止|失格)/.test(plain))continue;
     const name=anchorHorseName(row,kind);
     if(name)names.add(name);
   }
