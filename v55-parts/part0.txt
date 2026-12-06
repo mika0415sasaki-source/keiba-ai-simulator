@@ -541,7 +541,7 @@ async function savePredictionSnapshot(mode="AI分析"){
  if(pending)await pending;
  evalAll();
  const tickets=currentTickets(),key=raceKey(),raceFieldSize=horses.length;
- const betPlan=window.lastBetPlan||lastBetPlan||null;
+ const betPlan=lastBetPlan||window.lastBetPlan||null;
  const betSelectionDiagnostics=betPlan?.diagnostics?.race_key===key?betPlan.diagnostics:null;
  const historyRows=h=>(Array.isArray(h.jockey_history)?h.jockey_history:[]).map(r=>{
   const fs=Number(r?.field_size),rank=Number(r?.rank),distance=Number(r?.distance);
