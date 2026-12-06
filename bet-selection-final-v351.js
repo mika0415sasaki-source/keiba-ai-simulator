@@ -61,8 +61,15 @@
     const profitBias=o?clamp(((o*100-cap)/Math.max(100,cap))*18,-20,18):0;
     // 単勝人気は買い目選定だけの補助指標。3頭すべて取得できた場合に限り、
     // 頭数で正規化した市場支持度を最大4点加算する。欠損時は加点しない。
-    const popularity=c.map(h=>{try{const p=Number(winPopularityFor(h));return Number.isFinite(p)&&p>0?p:null}catch(_){return null}});
     const fieldSize=Math.max(1,Number(Array.isArray(evaluated)?evaluated.length:1)||1);
+    const popularity=c.map(h=>{
+      try{
+        const source=Array.isArray(horses)?(horses.find(x=>+x?.no===+h?.no||String(x?.name||'')===String(h?.name||''))||h):h;
+        const raw=source?.netkeiba_actual_popularity??source?.netkeiba_forecast_popularity??source?.forecast_popularity??source?.popularity;
+        const p=Number(raw);
+        return Number.isInteger(p)&&p>0&&p<=fieldSize?p:null;
+      }catch(_){return null}
+    });
     const marketSupport=popularity.length===3&&popularity.every(p=>p!==null)
       ?popularity.reduce((s,p)=>s+clamp((fieldSize+1-p)/fieldSize,0,1),0)/3*4
       :0;
