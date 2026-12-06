@@ -214,8 +214,33 @@
         }))
       };
     });
+    // 検証専用：同じ8頭候補・同じ56通りを、1,000円/2,000円で別々に再選定する。
+    // 実際の予算・買い目・配分には一切反映しない。
+    const budgetComparisons=[1000,2000].map(shadowCap=>{
+      const shadowPool=combos(betRows,3).map(c=>item(c,betRows,shadowCap));
+      const shadowOrdered=scenarioOrder(shadowPool);
+      const shadowBuyCount=Math.min(shadowOrdered.length,Math.max(1,Math.floor(shadowCap/100)));
+      const shadowSelected=shadowOrdered.slice(0,shadowBuyCount);
+      const shadowAlloc=allocate(shadowSelected,shadowCap);
+      const shadowScoreRank=new Map([...shadowPool].sort((x,y)=>y.score-x.score||x.key.localeCompare(y.key)).map((x,i)=>[x.key,i+1]));
+      const selectedMap=new Map(shadowSelected.map((x,i)=>[x.key,i]));
+      return {
+        budget_yen:shadowCap,
+        combination_count:shadowPool.length,
+        odds_available_count:shadowPool.filter(x=>x.o).length,
+        selected_count:shadowSelected.length,
+        allocated_yen:shadowAlloc.total,
+        combinations:shadowOrdered.map((x,i)=>({
+          ...serialize(x),selection_order:i+1,
+          score_rank:shadowScoreRank.get(x.key)||null,
+          selected:selectedMap.has(x.key),
+          stake:selectedMap.has(x.key)?(shadowAlloc.st[selectedMap.get(x.key)]||100):0
+        }))
+      };
+    });
     const diagnostics={
-      version:'bet-selection-diagnostics-v2',
+      version:'bet-selection-diagnostics-v3',
+      budget_comparisons:budgetComparisons,
       shadow_models:shadowModels,
       race_key:typeof raceKey==='function'?raceKey():null,
       candidate_pool_model:'1着率上位6頭＋3着内率上位2頭（重複除外）',
