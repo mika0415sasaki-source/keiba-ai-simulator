@@ -59,7 +59,13 @@
     const rankSum=r.reduce((s,v)=>s+v,0);
     const market=o?clamp(Math.log10(Math.max(1,o))*5,0,12):0;
     const profitBias=o?clamp(((o*100-cap)/Math.max(100,cap))*18,-20,18):0;
-    return {c,r,o,key:keyNums(c.map(h=>h.no)),score:placeJoint*520+ai*.48-rankSum*2.2+market+profitBias};
+    const placeScore=placeJoint*520,aiScore=ai*.48,rankPenalty=rankSum*2.2;
+    const score=placeScore+aiScore-rankPenalty+market+profitBias;
+    return {c,r,o,key:keyNums(c.map(h=>h.no)),score,components:{
+      place_joint_probability:placeJoint,place_score:placeScore,ai_score:aiScore,
+      rank_sum:rankSum,rank_penalty:-rankPenalty,market_score:market,
+      profit_bias:profitBias,total:score
+    }};
   }
 
   function scenarioOrder(pool){
@@ -135,7 +141,11 @@
     return {st,total};
   }
 
-  function serialize(x){return {numbers:x.c.map(h=>+h.no).sort((a,b)=>a-b),odds:x.o||null}}
+  function serialize(x){return {
+    numbers:x.c.map(h=>+h.no).sort((a,b)=>a-b),odds:x.o||null,
+    score:Number.isFinite(x.score)?+x.score.toFixed(6):null,
+    score_components:x.components||null,rank_positions:x.r||[]
+  }}
 
   function generateForm(){
     try{if(typeof evalAll==='function')evalAll()}catch(_){}
@@ -149,6 +159,40 @@
     const buyCount=Math.min(ordered.length,Math.max(1,Math.floor(d.cap/100)));
     const selected=ordered.slice(0,buyCount);
     const alloc=allocate(selected,d.cap);
+    const scoreRank=new Map([...pool].sort((x,y)=>y.score-x.score||x.key.localeCompare(y.key)).map((x,i)=>[x.key,i+1]));
+    const roleNames=['中心','中心','本線','本線','押さえ','押さえ','3着内補完','3着内補完'];
+    const winRank=new Map(winOrder(evaluated||[]).map((h,i)=>[+h.no,i+1]));
+    const placeRank=new Map([...(Array.isArray(evaluated)?evaluated:[])].sort((x,y)=>
+      (Number(x?.placeProbabilityRankV337)||999)-(Number(y?.placeProbabilityRankV337)||999)||
+      (Number(y?.place)||0)-(Number(x?.place)||0)||
+      (Number(y?.placeModelScoreV337)||0)-(Number(x?.placeModelScoreV337)||0)||
+      (+x?.no||999)-(+y?.no||999)
+    ).map((h,i)=>[+h.no,i+1]));
+    const candidateHorses=a.map((h,i)=>({
+      no:+h.no,name:String(h.name||''),role:roleNames[i]||'候補',
+      pool_order:i+1,win_rank:winRank.get(+h.no)||null,
+      place_rank:placeRank.get(+h.no)||null,
+      ai_score:Number.isFinite(+h.score)?+h.score:null,
+      win_probability:Number.isFinite(+h.winP)?+h.winP:null,
+      place_probability:Number.isFinite(+h.place)?+h.place:null
+    }));
+    const selectedKeys=new Set(selected.map(x=>x.key));
+    const diagnostics={
+      version:'bet-selection-diagnostics-v1',
+      race_key:typeof raceKey==='function'?raceKey():null,
+      candidate_pool_model:'1着率上位6頭＋3着内率上位2頭（重複除外）',
+      candidate_horses:candidateHorses,
+      combination_count:pool.length,
+      score_formula:'place_joint_probability*520 + ai_score_sum*0.48 - win_rank_sum*2.2 + market_score + profit_bias',
+      budget_cap:d.cap,
+      combinations:ordered.map((x,i)=>({
+        ...serialize(x),selection_order:i+1,
+        score_rank:scoreRank.get(x.key)||null,
+        selected:selectedKeys.has(x.key),
+        stake:selectedKeys.has(x.key)?(alloc.st[selected.findIndex(y=>y.key===x.key)]||100):0
+      })),
+      selected_keys:[...selectedKeys]
+    };
     const plan={
       type:'3連複フォーメーション',
       candidates:ordered.map(serialize),
@@ -160,7 +204,8 @@
       candidateModel:'1着率上位6頭＋3着内率上位2頭（重複除外）・最大8頭56候補',
       selectionModel:'AI期待度＋実3連複オッズ＋複数シナリオ',
       coverageFirst:true,
-      finalBetLogic:'v351'
+      finalBetLogic:'v351',
+      diagnostics
     };
     try{lastBetPlan=plan}catch(_){};window.lastBetPlan=plan;
     try{window.dispatchEvent(new CustomEvent('keiba-bet-plan-updated',{detail:plan}))}catch(_){}
