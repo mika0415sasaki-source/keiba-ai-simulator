@@ -64,8 +64,9 @@
     const fieldSize=Math.max(1,Number(Array.isArray(evaluated)?evaluated.length:1)||1);
     const popularity=c.map(h=>{
       try{
-        const source=Array.isArray(horses)?(horses.find(x=>+x?.no===+h?.no||String(x?.name||'')===String(h?.name||''))||h):h;
-        const raw=source?.netkeiba_actual_popularity??source?.netkeiba_forecast_popularity??source?.forecast_popularity??source?.popularity;
+        // 本体の既存取得関数を優先し、評価行に保持された数値人気も補完する。
+        const fromMarket=typeof winPopularityFor==='function'?winPopularityFor(h):null;
+        const raw=fromMarket??(Number.isFinite(Number(h?.popularity))?h.popularity:null);
         const p=Number(raw);
         return Number.isInteger(p)&&p>0&&p<=fieldSize?p:null;
       }catch(_){return null}
