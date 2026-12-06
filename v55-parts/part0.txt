@@ -541,6 +541,8 @@ async function savePredictionSnapshot(mode="AI分析"){
  if(pending)await pending;
  evalAll();
  const tickets=currentTickets(),key=raceKey(),raceFieldSize=horses.length;
+ const betPlan=window.lastBetPlan||lastBetPlan||null;
+ const betSelectionDiagnostics=betPlan?.diagnostics?.race_key===key?betPlan.diagnostics:null;
  const historyRows=h=>(Array.isArray(h.jockey_history)?h.jockey_history:[]).map(r=>{
   const fs=Number(r?.field_size),rank=Number(r?.rank),distance=Number(r?.distance);
   const rid=String(r?.race_id||r?.raceId||"").replace(/\D/g,"");
@@ -579,6 +581,7 @@ async function savePredictionSnapshot(mode="AI分析"){
   race_field_size_verified:raceFieldSize>=2&&raceFieldSize<=30,
   jockey_capture_status:window.__jockeyHistoryCaptureStatus||"not_started",
   mode,ticket_count:tickets.length,tickets,
+  odds:betSelectionDiagnostics?{bet_selection_diagnostics:betSelectionDiagnostics}:{},
   ranking:evaluated.map((h,i)=>{
    const history=historyRows(h);
    // evalAll後のh.jockeyは騎手評価点（数値）なので、騎手名は元の出走馬データから取得する。
