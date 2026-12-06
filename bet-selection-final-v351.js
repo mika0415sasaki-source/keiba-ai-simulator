@@ -15,6 +15,15 @@
     for(const h of place){if(base.length>=8)break;const no=+h?.no;if(!Number.isFinite(no)||seen.has(no))continue;base.push(h);seen.add(no)}
     return base;
   }catch(_){return[]}};
+  // 検証専用：1着率上位の採用頭数だけを変え、残りを3着内率順で補完する。
+  // 実際の候補8頭・買い目には使用せず、比較用データだけを保存する。
+  const candidatePoolVariant=winCount=>{try{
+    if(!Array.isArray(evaluated))return[];
+    const base=winOrder(evaluated).slice(0,winCount),seen=new Set(base.map(h=>+h.no));
+    const place=[...evaluated].sort((x,y)=>(Number(x?.placeProbabilityRankV337)||999)-(Number(y?.placeProbabilityRankV337)||999)||(Number(y?.place)||0)-(Number(x?.place)||0)||(Number(y?.placeModelScoreV337)||0)-(Number(x?.placeModelScoreV337)||0)||(+x?.no||999)-(+y?.no||999));
+    for(const h of place){if(base.length>=8)break;const no=+h?.no;if(!Number.isFinite(no)||seen.has(no))continue;base.push(h);seen.add(no)}
+    return base;
+  }catch(_){return[]}};
   const hs=()=>candidatePool8();
   const trioOdds=c=>{try{const o=Number(trioOddsFor(c));return Number.isFinite(o)&&o>0?o:null}catch(_){return null}};
 
@@ -177,8 +186,37 @@
       place_probability:Number.isFinite(+h.place)?+h.place:null
     }));
     const selectedKeys=new Set(selected.map(x=>x.key));
+    // 5+3 / 7+1 はシャドー比較のみ。現在の買い目生成結果は変更しない。
+    const shadowModels=[{id:'5+3',winCount:5},{id:'7+1',winCount:7}].map(model=>{
+      const shadowHorses=candidatePoolVariant(model.winCount);
+      const shadowRows=[...shadowHorses].sort((x,y)=>(Number(y?.winP)||0)-(Number(x?.winP)||0)||(Number(y?.score)||0)-(Number(x?.score)||0)||(+x?.no||999)-(+y?.no||999));
+      const shadowPool=combos(shadowRows,3).map(c=>item(c,shadowRows,d.cap));
+      const shadowOrdered=scenarioOrder(shadowPool);
+      const shadowBuyCount=Math.min(shadowOrdered.length,Math.max(1,Math.floor(d.cap/100)));
+      const shadowSelected=shadowOrdered.slice(0,shadowBuyCount);
+      const shadowAlloc=allocate(shadowSelected,d.cap);
+      const shadowScoreRank=new Map([...shadowPool].sort((x,y)=>y.score-x.score||x.key.localeCompare(y.key)).map((x,i)=>[x.key,i+1]));
+      return {
+        model:model.id,
+        candidate_horses:shadowHorses.map((h,i)=>({
+          no:+h.no,name:String(h.name||''),pool_order:i+1,
+          win_rank:winRank.get(+h.no)||null,place_rank:placeRank.get(+h.no)||null,
+          ai_score:Number.isFinite(+h.score)?+h.score:null,
+          win_probability:Number.isFinite(+h.winP)?+h.winP:null,
+          place_probability:Number.isFinite(+h.place)?+h.place:null
+        })),
+        combination_count:shadowPool.length,
+        odds_available_count:shadowPool.filter(x=>x.o).length,
+        selected_count:shadowSelected.length,
+        selected_tickets:shadowSelected.map((x,i)=>({
+          ...serialize(x),selection_order:i+1,score_rank:shadowScoreRank.get(x.key)||null,
+          stake:shadowAlloc.st[i]||100
+        }))
+      };
+    });
     const diagnostics={
-      version:'bet-selection-diagnostics-v1',
+      version:'bet-selection-diagnostics-v2',
+      shadow_models:shadowModels,
       race_key:typeof raceKey==='function'?raceKey():null,
       candidate_pool_model:'1着率上位6頭＋3着内率上位2頭（重複除外）',
       candidate_horses:candidateHorses,
