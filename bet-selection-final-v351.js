@@ -102,9 +102,7 @@
       x.r.some(v=>v===4||v===5) &&
       x.r.some(v=>v===6||v===7)
     ).sort((a,b)=>b.score-a.score);
-    // 1枠だけでは役割混合の組み合わせが後続のスコア・登場回数補正で押し出されるため、
-    // 上位4候補を先頭側に確保する。候補馬・確率・通常スコアは変更しない。
-    roleMix.slice(0,4).forEach(add);
+    add(roleMix[0]);
 
     while(out.length<pool.length){
       const remaining=pool.filter(x=>!seen.has(x.key));
