@@ -59,7 +59,14 @@
     const rankSum=r.reduce((s,v)=>s+v,0);
     const market=o?clamp(Math.log10(Math.max(1,o))*5,0,12):0;
     const profitBias=o?clamp(((o*100-cap)/Math.max(100,cap))*18,-20,18):0;
-    return {c,r,o,key:keyNums(c.map(h=>h.no)),score:placeJoint*520+ai*.48-rankSum*2.2+market+profitBias};
+    // 単勝人気は買い目選定だけの補助指標。3頭すべて取得できた場合に限り、
+    // 頭数で正規化した市場支持度を最大4点加算する。欠損時は加点しない。
+    const popularity=c.map(h=>{try{const p=Number(winPopularityFor(h));return Number.isFinite(p)&&p>0?p:null}catch(_){return null}});
+    const fieldSize=Math.max(1,Number(Array.isArray(horses)?horses.length:(Array.isArray(evaluated)?evaluated.length:1))||1);
+    const marketSupport=popularity.length===3&&popularity.every(p=>p!==null)
+      ?popularity.reduce((s,p)=>s+clamp((fieldSize+1-p)/fieldSize,0,1),0)/3*4
+      :0;
+    return {c,r,o,key:keyNums(c.map(h=>h.no)),marketSupport,score:placeJoint*520+ai*.48-rankSum*2.2+market+profitBias+marketSupport};
   }
 
   function scenarioOrder(pool){
@@ -158,7 +165,7 @@
       recommendedCount:selected.length,
       budgetCap:d.cap,
       candidateModel:'1着率上位6頭＋3着内率上位2頭（重複除外）・最大8頭56候補',
-      selectionModel:'AI期待度＋実3連複オッズ＋複数シナリオ',
+      selectionModel:'AI期待度＋実3連複オッズ＋単勝人気補助（最大4点）＋複数シナリオ',
       coverageFirst:true,
       finalBetLogic:'v351'
     };
