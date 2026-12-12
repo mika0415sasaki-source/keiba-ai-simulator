@@ -191,12 +191,22 @@ Deno.serve(async(req:Request)=>{
         const link=(row.match(/<a\b[^>]*href=["']([^"']*\/horse\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/i)||[]);
         return {i:index+1,td:cs.length,rankAttrs:rankCell?.attrs||"",rankText:rankCell?.text||"",noAttrs:noCell?.attrs||"",noText:noCell?.text||"",cells:cs.map(c=>({a:c.attrs.slice(0,100),t:c.text.slice(0,90)})),cellsText:cs.map(c=>c.text).join("|"),horseHref:link[1]||"",horseName:link[2]?strip(link[2]):""};
       });
+      const parseHeaderIndex=rawRows.findIndex(row=>{const hs=cells(row).map(c=>c.text.replace(/\s+/g,""));return hs.some(x=>x.includes("着順"))&&hs.some(x=>x.includes("馬番"))&&hs.some(x=>x.includes("馬名"));});
+      const parseHeaderCells=parseHeaderIndex>=0?cells(rawRows[parseHeaderIndex]):[];
+      const parseRankIndex=parseHeaderCells.findIndex(c=>c.text.replace(/\s+/g,"").includes("着順"));
+      const parseNoIndex=parseHeaderCells.findIndex(c=>c.text.replace(/\s+/g,"").includes("馬番"));
+      const parseNameIndex=parseHeaderCells.findIndex(c=>c.text.replace(/\s+/g,"").includes("馬名"));
+      const parseChecks=rawRows.slice(parseHeaderIndex+1).filter(row=>/\/horse\//i.test(row)).map((row,index)=>{
+        const cs=cells(row),rankText=cs[parseRankIndex]?.text||"",noText=cs[parseNoIndex]?.text||"",nameHtml=cs[parseNameIndex]?.html||"";
+        const rank=num18(rankText),no=num18(noText),name=anchorHorseName(nameHtml,kind)||textHorseName(cs[parseNameIndex]?.text||"");
+        return {i:index+1,rankText,noText,rank,no,name,rankOk:!!rank,noOk:!!no,nameOk:!!name,accepted:!!(rank&&no&&name)};
+      });
       const headerDebug=rawRows.slice(0,3).map(row=>cells(row).map(c=>({a:c.attrs.slice(0,100),t:c.text.slice(0,80)})));
       const tableSummary=tables.map(x=>(x.id||"(idなし)")+"/"+(x.cls||"(classなし)")+"/tr"+x.rows+"/horseLink"+x.horseLinks).join(" | ")||"tableなし";
       const rowSummary=rowDebug.map(x=>x.i+":"+x.rankText+"/"+x.noText+"/"+x.horseName+" [cells="+x.cellsText+"]").join(" ; ");
       const headerSummary=headerDebug.map((row,i)=>"H"+i+":"+row.map(c=>c.t).join("|")).join(" / ");
       const diagnostic="取得診断：HTML "+html.length+"文字／All_Result_Table="+(tableMatch?"あり":"なし")+"／表="+tableSummary+"／馬行="+rowDebug.length+"／見出し="+headerSummary+"／各馬="+rowSummary;
-      return json({error:"結果の取得件数が一致しません（出走頭数"+expected+"頭／取消・除外"+cancelled+"頭を除く照合対象"+expectedActive+"頭／取得"+result.length+"頭）。不完全な結果は保存しません。\n"+diagnostic,debug:{rows:result.length,expected,expected_active:expectedActive,cancelled,race_id:raceId(url),source:kind,html_length:html.length,has_all_result_table:!!tableMatch,tables,header:headerDebug,horse_rows:rowDebug}},422);
+      return json({error:"結果の取得件数が一致しません（出走頭数"+expected+"頭／取消・除外"+cancelled+"頭を除く照合対象"+expectedActive+"頭／取得"+result.length+"頭）。不完全な結果は保存しません。\n"+diagnostic,debug:{rows:result.length,expected,expected_active:expectedActive,cancelled,race_id:raceId(url),source:kind,html_length:html.length,has_all_result_table:!!tableMatch,tables,header:headerDebug,parse_header_index:parseHeaderIndex,parse_indexes:{rank:parseRankIndex,no:parseNoIndex,name:parseNameIndex},parse_checks:parseChecks,header_candidate_count:parseByHeader(html,kind).length,fallback_candidate_count:parseFallback(html,kind).length,horse_rows:rowDebug}},422);
     }
     const ranks=result.map(x=>x.rank),nos=result.map(x=>x.no);
     if(new Set(ranks).size!==result.length||new Set(nos).size!==result.length||!ranks.every((x,i)=>x===i+1))return json({error:"着順または馬番が重複・欠落しているため保存しません。",debug:{rows:result.length,expected,race_id:raceId(url),source:kind}},422);
