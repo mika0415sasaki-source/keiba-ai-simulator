@@ -189,11 +189,11 @@ Deno.serve(async(req:Request)=>{
         const rankCell=cs.find(c=>/Result[_ -]?Num|Rank|Order|着順/i.test(c.attrs));
         const noCell=cs.find(c=>/Umaban|Horse[_ -]?Num|HorseNo|Num Txt_C|馬番/i.test(c.attrs));
         const link=(row.match(/<a\b[^>]*href=["']([^"']*\/horse\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/i)||[]);
-        return {i:index+1,td:cs.length,rankAttrs:rankCell?.attrs||"",rankText:rankCell?.text||"",noAttrs:noCell?.attrs||"",noText:noCell?.text||"",cells:cs.map(c=>({a:c.attrs.slice(0,100),t:c.text.slice(0,90)})),horseHref:link[1]||"",horseName:link[2]?strip(link[2]):""};
+        return {i:index+1,td:cs.length,rankAttrs:rankCell?.attrs||"",rankText:rankCell?.text||"",noAttrs:noCell?.attrs||"",noText:noCell?.text||"",cells:cs.map(c=>({a:c.attrs.slice(0,100),t:c.text.slice(0,90)})),cellsText:cs.map(c=>c.text).join("|"),horseHref:link[1]||"",horseName:link[2]?strip(link[2]):""};
       });
       const headerDebug=rawRows.slice(0,3).map(row=>cells(row).map(c=>({a:c.attrs.slice(0,100),t:c.text.slice(0,80)})));
       const tableSummary=tables.map(x=>(x.id||"(idなし)")+"/"+(x.cls||"(classなし)")+"/tr"+x.rows+"/horseLink"+x.horseLinks).join(" | ")||"tableなし";
-      const rowSummary=rowDebug.map(x=>x.i+":"+x.rankText+"/"+x.noText+"/"+x.horseName).join(" ; ");
+      const rowSummary=rowDebug.map(x=>x.i+":"+x.rankText+"/"+x.noText+"/"+x.horseName+" [cells="+x.cellsText+"]").join(" ; ");
       const headerSummary=headerDebug.map((row,i)=>"H"+i+":"+row.map(c=>c.t).join("|")).join(" / ");
       const diagnostic="取得診断：HTML "+html.length+"文字／All_Result_Table="+(tableMatch?"あり":"なし")+"／表="+tableSummary+"／馬行="+rowDebug.length+"／見出し="+headerSummary+"／各馬="+rowSummary;
       return json({error:"結果の取得件数が一致しません（出走頭数"+expected+"頭／取消・除外"+cancelled+"頭を除く照合対象"+expectedActive+"頭／取得"+result.length+"頭）。不完全な結果は保存しません。\n"+diagnostic,debug:{rows:result.length,expected,expected_active:expectedActive,cancelled,race_id:raceId(url),source:kind,html_length:html.length,has_all_result_table:!!tableMatch,tables,header:headerDebug,horse_rows:rowDebug}},422);
