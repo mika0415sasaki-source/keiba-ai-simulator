@@ -1918,6 +1918,7 @@
       return rows.length<5||bodies===0||grades<Math.min(3,rows.length)||missingDomesticLast3f||missingGoing;
     };
     let autoHistoryStarted=false;
+    let autoHistoryAttempted=false;
     const autoRecover=()=>{
       attempts++;
       const hasHorses=(horses||[]).length>0;
@@ -1927,13 +1928,16 @@
         if(attempts<120)setTimeout(autoRecover,500);
         return;
       }
-      // Missing headcount alone must not trigger a history refresh.
-      // Four-run histories are incomplete: refresh and merge with cached rows,
-      // then recover headcounts. Do not alter ranking/probability calculations.
+      // A zero-run horse is ambiguous: it may be a debutant or a failed import.
+      // Verify it once through the existing history loader; a genuine debutant
+      // remains at zero runs, while missing histories can be recovered.
+      // The one-shot latch prevents repeated requests for legitimate debutants.
       const hasAnyHistory=horses.some(h=>(h.history||[]).length>0||(h.jra_history||[]).length>0);
       const hasShortNetkeibaHistory=horses.some(h=>Array.isArray(h.history)&&h.history.length>0&&h.history.length<5);
-      if((!hasAnyHistory||hasShortNetkeibaHistory)&&!autoHistoryStarted){
+      const hasUnverifiedZeroHistory=horses.some(h=>/^\\d{10}$/.test(horseId(h))&&(!Array.isArray(h.history)||h.history.length===0));
+      if((!hasAnyHistory||hasShortNetkeibaHistory||hasUnverifiedZeroHistory)&&!autoHistoryStarted&&!autoHistoryAttempted){
         autoHistoryStarted=true;
+        autoHistoryAttempted=true;
         loadNetkeibaHistories({silent:true}).then(()=>recoverMissingFieldSizes()).catch(()=>{}).finally(()=>{
           autoHistoryStarted=false;
         });
