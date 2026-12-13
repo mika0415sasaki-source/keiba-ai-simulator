@@ -1921,7 +1921,7 @@
     let autoHistoryAttemptedRaceKey='';
     const autoHistoryRaceKey=()=>{
       const value=String(raceUrl()||'');
-      const match=value.match(/(?:race_id=|\\/race\\/)(20\\d{10})/i);
+      const match=value.match(/(?:race_id=|\/race\/)(20\d{10})/i);
       return match?.[1]||value;
     };
     const autoRecover=()=>{
