@@ -1918,7 +1918,12 @@
       return rows.length<5||bodies===0||grades<Math.min(3,rows.length)||missingDomesticLast3f||missingGoing;
     };
     let autoHistoryStarted=false;
-    let autoHistoryAttempted=false;
+    let autoHistoryAttemptedRaceKey='';
+    const autoHistoryRaceKey=()=>{
+      const value=String(raceUrl()||'');
+      const match=value.match(/(?:race_id=|\\/race\\/)(20\\d{10})/i);
+      return match?.[1]||value;
+    };
     const autoRecover=()=>{
       attempts++;
       const hasHorses=(horses||[]).length>0;
@@ -1928,16 +1933,18 @@
         if(attempts<120)setTimeout(autoRecover,500);
         return;
       }
+      const currentRaceKey=autoHistoryRaceKey();
+      const autoHistoryAttempted=autoHistoryAttemptedRaceKey===currentRaceKey;
       // A zero-run horse is ambiguous: it may be a debutant or a failed import.
       // Verify it once through the existing history loader; a genuine debutant
       // remains at zero runs, while missing histories can be recovered.
       // The one-shot latch prevents repeated requests for legitimate debutants.
       const hasAnyHistory=horses.some(h=>(h.history||[]).length>0||(h.jra_history||[]).length>0);
       const hasShortNetkeibaHistory=horses.some(h=>Array.isArray(h.history)&&h.history.length>0&&h.history.length<5);
-      const hasUnverifiedZeroHistory=horses.some(h=>/^\\d{10}$/.test(horseId(h))&&(!Array.isArray(h.history)||h.history.length===0));
+      const hasUnverifiedZeroHistory=horses.some(h=>/^\d{10}$/.test(horseId(h))&&(!Array.isArray(h.history)||h.history.length===0));
       if((!hasAnyHistory||hasShortNetkeibaHistory||hasUnverifiedZeroHistory)&&!autoHistoryStarted&&!autoHistoryAttempted){
         autoHistoryStarted=true;
-        autoHistoryAttempted=true;
+        autoHistoryAttemptedRaceKey=currentRaceKey;
         loadNetkeibaHistories({silent:true}).then(()=>recoverMissingFieldSizes()).catch(()=>{}).finally(()=>{
           autoHistoryStarted=false;
         });
