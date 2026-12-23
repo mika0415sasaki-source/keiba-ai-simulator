@@ -145,6 +145,7 @@ async function loadTrainingTrainerData(){
   h.trainer_id=x.trainer_id||null;
   h.trainer_name=x.trainer_name||null;
   h.trainer_region=x.trainer_region||null;
+  h.trainer_stats=x.trainer_stats||null;
   h.trainer_status=x.trainer_available?"available":"unavailable";
   h.training_source=x.source||"netkeiba";
   h.training_fetched_at=data.fetched_at||null;
@@ -629,6 +630,7 @@ async function savePredictionSnapshot(mode="AI分析"){
     trainer_id:sourceHorse.trainer_id||null,
     trainer_name:sourceHorse.trainer_name||null,
     trainer_region:sourceHorse.trainer_region||null,
+    trainer_stats:sourceHorse.trainer_stats||null,
     trainer_status:sourceHorse.trainer_status||"not_requested",
     training_source:sourceHorse.training_source||null,
     training_fetched_at:sourceHorse.training_fetched_at||null,
@@ -1059,7 +1061,8 @@ document.getElementById("importRace").onclick=async()=>{
     const nkAuto=horses.filter(h=>(h.history||[]).length).length;
     const winN=horses.filter(h=>winOddsFor(h)).length,trioN=Object.keys(oddsCache?.trio||{}).length;
     const rejected=horses.filter(h=>h.netkeibaRejected).length;
-    status("raceStatus",`${horses.length}頭を取り込みました。<br>コース：${document.getElementById("venue").value} ${document.getElementById("surface").value}${document.getElementById("distance").value}m<br>JRA前4走 ${jraHist}頭 / netkeiba5走 ${nkAuto}/${horses.length}頭${rejected?`（同名別馬疑い ${rejected}頭はJRAへ切替）`:""}<br>今回出走馬 ${memHit}/${horses.length}頭 保存済み<br>実オッズ：単勝 ${winN}/${horses.length}頭・3連複 ${trioN}点<br>AI分析時にオッズを再取得して最新値へ更新します。`);
+    const trainingN=horses.filter(h=>h.training_status==="available").length,trainerN=horses.filter(h=>h.trainer_status==="available").length;
+    status("raceStatus",`${horses.length}頭を取り込みました。<br>コース：${document.getElementById("venue").value} ${document.getElementById("surface").value}${document.getElementById("distance").value}m<br>JRA前4走 ${jraHist}頭 / netkeiba5走 ${nkAuto}/${horses.length}頭${rejected?`（同名別馬疑い ${rejected}頭はJRAへ切替）`:""}<br>今回出走馬 ${memHit}/${horses.length}頭 保存済み<br>調教 ${trainingN}/${horses.length}頭・調教師 ${trainerN}/${horses.length}頭取得<br>実オッズ：単勝 ${winN}/${horses.length}頭・3連複 ${trioN}点<br>AI分析時にオッズを再取得して最新値へ更新します。`);
   }catch(e){
     status("raceStatus",e.message,true);
   }
