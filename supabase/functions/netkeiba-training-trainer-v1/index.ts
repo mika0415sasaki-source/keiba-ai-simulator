@@ -46,15 +46,15 @@ function rows(html: string) {
   });
 }
 function horseLinkOf(row: any) {
-  return row.links.find((x: any) => /\\/horse\\/[0-9a-z]{10}\\/?(?:[?#]|$)/i.test(x.href) ||
-    /\\/horse\\/[0-9a-z]{10}\\/?/i.test(x.href)) || null;
+  return row.links.find((x: any) => /\/horse\/[0-9a-z]{10}\/?(?:[?#]|$)/i.test(x.href) ||
+    /\/horse\/[0-9a-z]{10}\/?/i.test(x.href)) || null;
 }
 function parseTrainingSummary(html: string) {
   const byId = new Map<string, any>();
   for (const row of rows(html)) {
     const horseLink = horseLinkOf(row);
     if (!horseLink) continue;
-    const id = horseLink.href.match(/\\/horse\\/([0-9a-z]{10})/i)?.[1]?.toLowerCase();
+    const id = horseLink.href.match(/\/horse\/([0-9a-z]{10})/i)?.[1]?.toLowerCase();
     if (!id) continue;
     const evaluation = row.cells.map((x: string) => x.toUpperCase()).find((x: string) => /^[SABCD]$/.test(x)) || null;
     const review = row.cells.find((x: string) => /態勢|仕上|動き|気配|順調|目立|手応|余力|良化|平凡|劣る|素軽/.test(x)) || null;
@@ -71,10 +71,10 @@ function parseTraining(html: string) {
   let current: any = null;
   for (const row of rows(html)) {
     const horseLink = horseLinkOf(row);
-    const primaryHorseRow = /^\\d+$/.test(row.cells[0] || "") &&
-      /^\\d+$/.test(row.cells[1] || "") && !!horseLink;
+    const primaryHorseRow = /^\d+$/.test(row.cells[0] || "") &&
+      /^\d+$/.test(row.cells[1] || "") && !!horseLink;
     if (primaryHorseRow) {
-      const id = horseLink.href.match(/\\/horse\\/([0-9a-z]{10})/i)?.[1]?.toLowerCase();
+      const id = horseLink.href.match(/\/horse\/([0-9a-z]{10})/i)?.[1]?.toLowerCase();
       if (!id) { current = null; continue; }
       current = byId.get(id) || { horse_id: id, horse_name: horseLink.text, records: [], summary: null };
       const evalValue = row.cells.map((x: string) => x.toUpperCase()).find((x: string) => /^[SABCD]$/.test(x)) || null;
@@ -83,13 +83,13 @@ function parseTraining(html: string) {
       continue;
     }
     if (!current) continue;
-    const date = row.cells.find((x: string) => /^20\\d{2}\\/\\d{1,2}\\/\\d{1,2}/.test(x)) || null;
+    const date = row.cells.find((x: string) => /^20\d{2}\/\d{1,2}\/\d{1,2}/.test(x)) || null;
     if (!date) continue;
     const dateIndex = row.cells.indexOf(date);
     const cells = row.cells.slice(dateIndex);
     const evaluation = [...cells].reverse().find((x: string) => /^[SABCD]$/.test(x.toUpperCase()))?.toUpperCase() || null;
     const effort = cells.find((x: string) => /^(馬也|一杯|強め|末強め|Ｇ強|強|軽め)$/.test(x)) || null;
-    const timeValues = cells.flatMap((x: string) => [...x.matchAll(/\\b\\d{1,2}\\.\\d\\b/g)].map((m: any) => Number(m[0])));
+    const timeValues = cells.flatMap((x: string) => [...x.matchAll(/\b\d{1,2}\.\d\b/g)].map((m: any) => Number(m[0])));
     current.records.push({
       date, course: cells[1] || null, going: cells[2] || null, rider: cells[3] || null,
       times: timeValues, paired_work: cells.find((x: string) => /併入|先着|遅れ/.test(x)) || null,
