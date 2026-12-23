@@ -201,9 +201,12 @@ Deno.serve(async request => {
     }]));
     const merged = training.map(x => ({ ...x, ...(trainerMap.get(x.horse_id) || {}) }));
     for (const trainer of trainers) {
-      if (!merged.some(x => x.horse_id === trainer.horse_id)) merged.push({
-        ...trainer, records: [], training_available: false
-      });
+      if (!merged.some(x => x.horse_id === trainer.horse_id)) {
+        const trainerData = trainerMap.get(trainer.horse_id) || trainer;
+        merged.push({
+          ...trainerData, records: [], training_available: false
+        });
+      }
     }
     return json({
       race_id: raceId,
