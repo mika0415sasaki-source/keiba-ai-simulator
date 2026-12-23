@@ -25,10 +25,10 @@ function strip(value: string) {
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/\s+/g, " ").trim().normalize("NFKC");
 }
-async function page(url: string) {
+async function page(url: string, userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1") {
   const response = await fetch(url, {
     headers: {
-      "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1",
+      "User-Agent": userAgent,
       "Accept-Language": "ja-JP,ja;q=0.9,en;q=0.7"
     },
     redirect: "follow"
@@ -196,7 +196,7 @@ Deno.serve(async request => {
     const [trainingSummaryHtml, trainingDetailHtml, shutubaHtml] = await Promise.all([
       page("https://race.netkeiba.com/race/oikiri.html?race_id=" + raceId),
       page("https://race.netkeiba.com/race/oikiri.html?race_id=" + raceId + "&type=1"),
-      page("https://race.netkeiba.com/race/shutuba.html?race_id=" + raceId)
+      page("https://race.netkeiba.com/race/shutuba.html?race_id=" + raceId, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
     ]);
     const diagnosticUrl = "https://race.netkeiba.com/race/shutuba.html?race_id=" + raceId;
     const userAgentComparison = await Promise.all([
