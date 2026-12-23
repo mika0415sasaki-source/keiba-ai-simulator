@@ -37,29 +37,6 @@ async function page(url: string, userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS
   return decode(await response.arrayBuffer());
 }
 
-async function inspectUserAgent(url: string, userAgent: string) {
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent": userAgent,
-      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-      "Accept-Language": "ja-JP,ja;q=0.9,en-US;q=0.7,en;q=0.5"
-    },
-    redirect: "follow"
-  });
-  const html = decode(await response.arrayBuffer());
-  const trainerLinks = [...html.matchAll(/<a\b[^>]*href=["']([^"']*\/trainer\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)]
-    .slice(0, 8).map(x => ({ href: x[1], text: strip(x[2]) }));
-  return {
-    status: response.status,
-    final_url: response.url,
-    html_length: html.length,
-    horse_links: [...html.matchAll(/<a\b[^>]*href=["'][^"']*\/horse\/[0-9a-z]{10}[^"']*["']/gi)].length,
-    trainer_link_count: [...html.matchAll(/<a\b[^>]*href=["'][^"']*\/trainer\/[^"']*["']/gi)].length,
-    trainer_samples: trainerLinks,
-    title: html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g, " ").trim() || null
-  };
-}
-
 function rows(html: string) {
   return [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(match => {
     const body = match[1];
@@ -198,11 +175,6 @@ Deno.serve(async request => {
       page("https://race.netkeiba.com/race/oikiri.html?race_id=" + raceId + "&type=1"),
       page("https://race.netkeiba.com/race/shutuba.html?race_id=" + raceId, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
     ]);
-    const diagnosticUrl = "https://race.netkeiba.com/race/shutuba.html?race_id=" + raceId;
-    const userAgentComparison = await Promise.all([
-      inspectUserAgent(diagnosticUrl, "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1"),
-      inspectUserAgent(diagnosticUrl, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-    ]);
     const summaryRows = parseTrainingSummary(trainingSummaryHtml);
     const detailRows = parseTraining(trainingDetailHtml);
     const trainingMap = new Map<string, any>(summaryRows.map((x: any) => [x.horse_id, x]));
@@ -233,17 +205,6 @@ Deno.serve(async request => {
         ...trainer, records: [], training_available: false
       });
     }
-    console.log("TRAINER_HTML_DIAG", JSON.stringify({
-      race_id: raceId,
-      shutuba_length: shutubaHtml.length,
-      row_count: rows(shutubaHtml).length,
-      row_trainer_links: rows(shutubaHtml).reduce((n, row) => n + row.links.filter(x => x.href.includes("/trainer/")).length, 0),
-      global_horse_path_count: shutubaHtml.split("/horse/").length - 1,
-      global_trainer_path_count: shutubaHtml.split("/trainer/").length - 1,
-      trainer_samples: rows(shutubaHtml).flatMap(row => row.links.filter(x => x.href.includes("/trainer/")).map(x => ({ href: x.href, text: x.text }))).slice(0, 20),
-      horse_trainer_pairs: rows(shutubaHtml).filter(row => row.links.some(x => x.href.includes("/horse/")) && row.links.some(x => x.href.includes("/trainer/"))).length,
-      user_agent_comparison: userAgentComparison
-    }));
     return json({
       race_id: raceId,
       source: "netkeiba",
@@ -264,10 +225,6 @@ Deno.serve(async request => {
         detail_horse_rows: detailRows.length,
         shutuba_horse_rows: trainers.length,
         shutuba_trainer_links: rows(shutubaHtml).reduce((n, row) => n + row.links.filter(x => /\/trainer\//i.test(x.href)).length, 0),
-        global_horse_links: [...shutubaHtml.matchAll(/<a\b[^>]*href=["']([^"']*\/horse\/[0-9a-z]{10}[^"']*)["'][^>]*>/gi)].length,
-        global_trainer_links: [...shutubaHtml.matchAll(/<a\b[^>]*href=["']([^"']*\/trainer\/[^"']*)["'][^>]*>/gi)].length,
-        trainer_anchor_samples: [...shutubaHtml.matchAll(/<a\b[^>]*href=["']([^"']*\/trainer\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 20).map(x => ({ href: x[1], text: strip(x[2]) })),
-        horse_trainer_row_pairs: rows(shutubaHtml).filter(row => row.links.some(x => /\/horse\/[0-9a-z]{10}/i.test(x.href)) && row.links.some(x => /\/trainer\//i.test(x.href))).length,
         summary_preview: strip(trainingSummaryHtml).slice(0, 180),
         shutuba_preview: strip(shutubaHtml).slice(0, 180)
       },
