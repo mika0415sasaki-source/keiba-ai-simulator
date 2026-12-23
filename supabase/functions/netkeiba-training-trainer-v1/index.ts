@@ -119,6 +119,7 @@ function parseTrainers(html: string) {
       trainer_id: trainerId,
       trainer_name: trainerLink?.text || null,
       trainer_region: row.cells.find(x => /^(美浦|栗東)/.test(x)) || null,
+      trainer_link_candidates: row.links.filter(x => /\/trainer\//i.test(x.href)).map(x => ({ href: x.href, text: x.text })),
       source: "netkeiba-shutuba",
       trainer_available: !!(trainerId || trainerLink?.text)
     });
@@ -228,6 +229,7 @@ Deno.serve(async request => {
         detail_horse_rows: detailRows.length,
         shutuba_horse_rows: trainers.length,
         shutuba_trainer_links: rows(shutubaHtml).reduce((n, row) => n + row.links.filter(x => /\/trainer\//i.test(x.href)).length, 0),
+        trainer_link_missing_details: trainers.filter(x => !x.trainer_available).map(x => ({ horse_name: x.horse_name, horse_id: x.horse_id, trainer_link_candidates: x.trainer_link_candidates || [] })),
         trainer_stats_requested_count: trainerIds.length,
         trainer_stats_fetched_count: trainerStatsRows.filter(Boolean).length,
         trainer_stats_parsed_count: trainerStatsRows.filter(x => x?.available === true).length,
