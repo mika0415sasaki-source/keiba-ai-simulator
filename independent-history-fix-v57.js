@@ -1693,7 +1693,19 @@
         (jockey||count).insertAdjacentElement('afterend',box);
       }
       const body=box.querySelector('#headcount-recovery-diagnostic-body');
-      if(body){const training=String(window.__trainingTrainerSummary||'調教・調教師データ：未取得');body.textContent=training+'\n'+message;}
+      if(body){
+        const training=String(window.__trainingTrainerSummary||'調教・調教師データ：未取得');
+        const d=window.__trainingTrainerDiagnostic||null;
+        const diagnostic=d?[
+          '調教ページ解析：一覧 '+(d.summary_horse_rows??'?')+'頭 / 中間 '+(d.detail_horse_rows??'?')+'頭',
+          '出馬表解析：馬リンク '+(d.shutuba_horse_rows??'?')+'頭 / 調教師リンク '+(d.shutuba_trainer_links??'?')+'件',
+          '取得ページ文字数：調教 '+(d.summary_html_length??'?')+' / 出馬表 '+(d.shutuba_html_length??'?'),
+          d.summary_preview?'調教ページ冒頭：'+d.summary_preview:'',
+          d.shutuba_preview?'出馬表ページ冒頭：'+d.shutuba_preview:''
+        ].filter(Boolean).join('\\n'):'取得解析診断：未取得';
+        const unmatched=(window.__trainingTrainerUnmatched||[]).length?('馬名照合できず：'+window.__trainingTrainerUnmatched.join('、')):'';
+        body.textContent=[training,message,diagnostic,unmatched].filter(Boolean).join('\\n');
+      }
     }
     // Recover only missing past-race field sizes; do not re-fetch or redraw all history.
     async function recoverMissingFieldSizes(){
