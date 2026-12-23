@@ -121,8 +121,8 @@ async function memoryApi(action,payload={}){
  return j;
 }
 async function loadTrainingTrainerData(){
- const raceId=String(raceMeta?.race_id||"").replace(/\\D/g,"");
- if(!/^20\\d{10}$/.test(raceId)||!horses.length)return null;
+ const raceId=String(raceMeta?.race_id||"").replace(/\D/g,"");
+ if(!/^20\d{10}$/.test(raceId)||!horses.length)return null;
  let data=trainingTrainerCache.get(raceId);
  if(!data){
   try{
@@ -134,7 +134,7 @@ async function loadTrainingTrainerData(){
    data={error:String(e?.message||e),horses:[]};trainingTrainerCache.set(raceId,data);
   }
  }
- const norm=s=>String(s||"").normalize("NFKC").replace(/[\\s　・･]/g,"").toLowerCase();
+ const norm=s=>String(s||"").normalize("NFKC").replace(/[\s　・･]/g,"").toLowerCase();
  const byName=new Map((data.horses||[]).map(x=>[norm(x.horse_name),x]));
  for(const h of horses){
   const x=byName.get(norm(h.name));
