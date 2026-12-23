@@ -208,11 +208,11 @@ Deno.serve(async request => {
       race_id: raceId,
       shutuba_length: shutubaHtml.length,
       row_count: rows(shutubaHtml).length,
-      row_trainer_links: rows(shutubaHtml).reduce((n, row) => n + row.links.filter(x => /\\/trainer\\//i.test(x.href)).length, 0),
-      global_horse_links: [...shutubaHtml.matchAll(/<a\\b[^>]*href=["']([^"']*\\/horse\\/[0-9a-z]{10}[^"']*)["'][^>]*>/gi)].length,
-      global_trainer_links: [...shutubaHtml.matchAll(/<a\\b[^>]*href=["']([^"']*\\/trainer\\/[^"']*)["'][^>]*>/gi)].length,
-      trainer_samples: [...shutubaHtml.matchAll(/<a\\b[^>]*href=["']([^"']*\\/trainer\\/[^"']*)["'][^>]*>([\\s\\S]*?)<\\/a>/gi)].slice(0, 20).map(x => ({ href: x[1], text: strip(x[2]) })),
-      horse_trainer_pairs: rows(shutubaHtml).filter(row => row.links.some(x => /\\/horse\\/[0-9a-z]{10}/i.test(x.href)) && row.links.some(x => /\\/trainer\\//i.test(x.href))).length
+      row_trainer_links: rows(shutubaHtml).reduce((n, row) => n + row.links.filter(x => x.href.includes("/trainer/")).length, 0),
+      global_horse_path_count: shutubaHtml.split("/horse/").length - 1,
+      global_trainer_path_count: shutubaHtml.split("/trainer/").length - 1,
+      trainer_samples: rows(shutubaHtml).flatMap(row => row.links.filter(x => x.href.includes("/trainer/")).map(x => ({ href: x.href, text: x.text }))).slice(0, 20),
+      horse_trainer_pairs: rows(shutubaHtml).filter(row => row.links.some(x => x.href.includes("/horse/")) && row.links.some(x => x.href.includes("/trainer/"))).length
     }));
     return json({
       race_id: raceId,
