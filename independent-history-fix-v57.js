@@ -1693,7 +1693,7 @@
         (jockey||count).insertAdjacentElement('afterend',box);
       }
       const body=box.querySelector('#headcount-recovery-diagnostic-body');
-      if(body)body.textContent=message;
+      if(body){const training=String(window.__trainingTrainerSummary||'調教・調教師データ：未取得');body.textContent=training+'\\n'+message;}
     }
     // Recover only missing past-race field sizes; do not re-fetch or redraw all history.
     async function recoverMissingFieldSizes(){
