@@ -1702,9 +1702,9 @@
           '取得ページ文字数：調教 '+(d.summary_html_length??'?')+' / 出馬表 '+(d.shutuba_html_length??'?'),
           d.summary_preview?'調教ページ冒頭：'+d.summary_preview:'',
           d.shutuba_preview?'出馬表ページ冒頭：'+d.shutuba_preview:''
-        ].filter(Boolean).join('\\n'):'取得解析診断：未取得';
+        ].filter(Boolean).join('\n'):'取得解析診断：未取得';
         const unmatched=(window.__trainingTrainerUnmatched||[]).length?('馬名照合できず：'+window.__trainingTrainerUnmatched.join('、')):'';
-        body.textContent=[training,message,diagnostic,unmatched].filter(Boolean).join('\\n');
+        body.textContent=[training,message,diagnostic,unmatched].filter(Boolean).join('\n');
       }
     }
     // Recover only missing past-race field sizes; do not re-fetch or redraw all history.
