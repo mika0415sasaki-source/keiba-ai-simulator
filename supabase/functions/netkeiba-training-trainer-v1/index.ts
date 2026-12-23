@@ -47,16 +47,16 @@ async function inspectUserAgent(url: string, userAgent: string) {
     redirect: "follow"
   });
   const html = decode(await response.arrayBuffer());
-  const trainerLinks = [...html.matchAll(/<a\\b[^>]*href=["']([^"']*\\/trainer\\/[^"']*)["'][^>]*>([\\s\\S]*?)<\\/a>/gi)]
+  const trainerLinks = [...html.matchAll(/<a\b[^>]*href=["']([^"']*\/trainer\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)]
     .slice(0, 8).map(x => ({ href: x[1], text: strip(x[2]) }));
   return {
     status: response.status,
     final_url: response.url,
     html_length: html.length,
-    horse_links: [...html.matchAll(/<a\\b[^>]*href=["'][^"']*\\/horse\\/[0-9a-z]{10}[^"']*["']/gi)].length,
-    trainer_link_count: [...html.matchAll(/<a\\b[^>]*href=["'][^"']*\\/trainer\\/[^"']*["']/gi)].length,
+    horse_links: [...html.matchAll(/<a\b[^>]*href=["'][^"']*\/horse\/[0-9a-z]{10}[^"']*["']/gi)].length,
+    trainer_link_count: [...html.matchAll(/<a\b[^>]*href=["'][^"']*\/trainer\/[^"']*["']/gi)].length,
     trainer_samples: trainerLinks,
-    title: html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]?.replace(/<[^>]+>/g, " ").trim() || null
+    title: html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g, " ").trim() || null
   };
 }
 
