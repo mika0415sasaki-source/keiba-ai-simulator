@@ -223,7 +223,7 @@ Deno.serve(async request => {
         summary_horse_rows: summaryRows.length,
         detail_horse_rows: detailRows.length,
         shutuba_horse_rows: trainers.length,
-        shutuba_trainer_links: rows(shutubaHtml).reduce((n, row) => n + row.links.filter(x => /\\/trainer\\//i.test(x.href)).length, 0),
+        shutuba_trainer_links: rows(shutubaHtml).reduce((n, row) => n + row.links.filter(x => /\/trainer\//i.test(x.href)).length, 0),
         summary_preview: strip(trainingSummaryHtml).slice(0, 180),
         shutuba_preview: strip(shutubaHtml).slice(0, 180)
       },
