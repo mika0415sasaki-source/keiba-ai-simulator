@@ -1694,17 +1694,35 @@
       }
       const body=box.querySelector('#headcount-recovery-diagnostic-body');
       if(body){
+        body.replaceChildren();
         const training=String(window.__trainingTrainerSummary||'調教・調教師データ：未取得');
+        const overview=document.createElement('div');
+        overview.textContent=training;
+        body.appendChild(overview);
+        const missing=Array.isArray(window.__trainingTrainerMissingDetails)?window.__trainingTrainerMissingDetails:[];
+        if(missing.length){
+          const line=document.createElement('div');
+          line.style.cssText='margin-top:5px;color:#ffd28a';
+          line.textContent='調教師データ未確認：'+missing.map(x=>x.horse_name+'（'+(x.trainer_name||'調教師名なし')+'／'+(x.stats_available?'成績あり':'成績なし')+'）').join('、');
+          body.appendChild(line);
+        }
         const d=window.__trainingTrainerDiagnostic||null;
         const diagnostic=d?[
           '調教ページ解析：一覧 '+(d.summary_horse_rows??'?')+'頭 / 中間 '+(d.detail_horse_rows??'?')+'頭',
           '出馬表解析：馬リンク '+(d.shutuba_horse_rows??'?')+'頭 / 調教師リンク '+(d.shutuba_trainer_links??'?')+'件',
-          '取得ページ文字数：調教 '+(d.summary_html_length??'?')+' / 出馬表 '+(d.shutuba_html_length??'?'),
-          d.summary_preview?'調教ページ冒頭：'+d.summary_preview:'',
-          d.shutuba_preview?'出馬表ページ冒頭：'+d.shutuba_preview:''
-        ].filter(Boolean).join('\n'):'取得解析診断：未取得';
+          '取得ページ文字数：調教 '+(d.summary_html_length??'?')+' / 出馬表 '+(d.shutuba_html_length??'?')
+        ].join('\n'):'取得解析診断：未取得';
         const unmatched=(window.__trainingTrainerUnmatched||[]).length?('馬名照合できず：'+window.__trainingTrainerUnmatched.join('、')):'';
-        body.textContent=[training,message,diagnostic,unmatched].filter(Boolean).join('\n');
+        const detail=document.createElement('details');
+        detail.style.cssText='margin-top:7px';
+        const summary=document.createElement('summary');
+        summary.textContent='技術的な取得診断を表示';
+        summary.style.cssText='cursor:pointer;font-weight:600';
+        const pre=document.createElement('div');
+        pre.style.cssText='margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere';
+        pre.textContent=[message,diagnostic,unmatched].filter(Boolean).join('\n');
+        detail.append(summary,pre);
+        body.appendChild(detail);
       }
     }
     // Recover only missing past-race field sizes; do not re-fetch or redraw all history.
