@@ -1710,7 +1710,8 @@
         const diagnostic=d?[
           '調教ページ解析：一覧 '+(d.summary_horse_rows??'?')+'頭 / 中間 '+(d.detail_horse_rows??'?')+'頭',
           '出馬表解析：馬リンク '+(d.shutuba_horse_rows??'?')+'頭 / 調教師リンク '+(d.shutuba_trainer_links??'?')+'件',
-          '取得ページ文字数：調教 '+(d.summary_html_length??'?')+' / 出馬表 '+(d.shutuba_html_length??'?')
+          '取得ページ文字数：調教 '+(d.summary_html_length??'?')+' / 出馬表 '+(d.shutuba_html_length??'?'),
+          ...(Array.isArray(d.trainer_link_missing_details)?d.trainer_link_missing_details.map(x=>'調教師リンク未解析：'+x.horse_name+' / '+(x.trainer_link_candidates?.map(y=>y.href+' ['+y.text+']').join('、')||'行内に調教師リンクなし')):[])
         ].join('\n'):'取得解析診断：未取得';
         const unmatched=(window.__trainingTrainerUnmatched||[]).length?('馬名照合できず：'+window.__trainingTrainerUnmatched.join('、')):'';
         const detail=document.createElement('details');
