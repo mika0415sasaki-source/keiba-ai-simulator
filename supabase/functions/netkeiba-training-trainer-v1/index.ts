@@ -204,6 +204,16 @@ Deno.serve(async request => {
         ...trainer, records: [], training_available: false
       });
     }
+    console.log("TRAINER_HTML_DIAG", JSON.stringify({
+      race_id: raceId,
+      shutuba_length: shutubaHtml.length,
+      row_count: rows(shutubaHtml).length,
+      row_trainer_links: rows(shutubaHtml).reduce((n, row) => n + row.links.filter(x => /\\/trainer\\//i.test(x.href)).length, 0),
+      global_horse_links: [...shutubaHtml.matchAll(/<a\\b[^>]*href=["']([^"']*\\/horse\\/[0-9a-z]{10}[^"']*)["'][^>]*>/gi)].length,
+      global_trainer_links: [...shutubaHtml.matchAll(/<a\\b[^>]*href=["']([^"']*\\/trainer\\/[^"']*)["'][^>]*>/gi)].length,
+      trainer_samples: [...shutubaHtml.matchAll(/<a\\b[^>]*href=["']([^"']*\\/trainer\\/[^"']*)["'][^>]*>([\\s\\S]*?)<\\/a>/gi)].slice(0, 20).map(x => ({ href: x[1], text: strip(x[2]) })),
+      horse_trainer_pairs: rows(shutubaHtml).filter(row => row.links.some(x => /\\/horse\\/[0-9a-z]{10}/i.test(x.href)) && row.links.some(x => /\\/trainer\\//i.test(x.href))).length
+    }));
     return json({
       race_id: raceId,
       source: "netkeiba",
