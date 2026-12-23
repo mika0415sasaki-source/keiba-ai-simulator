@@ -225,6 +225,11 @@ Deno.serve(async request => {
         detail_horse_rows: detailRows.length,
         shutuba_horse_rows: trainers.length,
         shutuba_trainer_links: rows(shutubaHtml).reduce((n, row) => n + row.links.filter(x => /\/trainer\//i.test(x.href)).length, 0),
+        trainer_stats_requested_count: trainerIds.length,
+        trainer_stats_fetched_count: trainerStatsRows.filter(Boolean).length,
+        trainer_stats_parsed_count: trainerStatsRows.filter(x => x?.available === true).length,
+        trainer_stats_failed_count: trainerIds.length - trainerStatsRows.filter(Boolean).length,
+        trainer_stats_unparsed_count: trainerStatsRows.filter(x => !!x && x.available !== true).length,
         summary_preview: strip(trainingSummaryHtml).slice(0, 180),
         shutuba_preview: strip(shutubaHtml).slice(0, 180)
       },
