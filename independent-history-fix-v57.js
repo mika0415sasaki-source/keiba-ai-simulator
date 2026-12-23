@@ -1629,7 +1629,7 @@
             const missing=horses.length-jockeyResult.loaded;
             const failed=String(jockeyResult.reason||'');
             const network=/Load failed|Failed to fetch|NetworkError/i.test(failed);
-            const jockeyDiag=String(jockeyResult.diag||'').replace(/・未取得例.*?(?=・処理|・段階|$)/g,'');
+            const jockeyDiag=String(jockeyResult.diag||'');
             const refreshDiag=window.__lastRankingProbabilityRefreshV337||null;
             const refreshText=refreshDiag?.baselineAvailable
               ?' ／ 再適用差分（補正反映後の再計算）：1着率 '+refreshDiag.winChanged+'/'+refreshDiag.compared+'頭（最大'+refreshDiag.maxWinDelta+'pt）・3着内率 '+refreshDiag.placeChanged+'/'+refreshDiag.compared+'頭（最大'+refreshDiag.maxPlaceDelta+'pt）・AI順位変更 '+refreshDiag.aiRankChanged+'頭'
@@ -1672,16 +1672,28 @@
 
     renderHorses();
     let attempts=0;
-    // Diagnostic overlay only: leave history loading, matching, and rendering logic unchanged.
+    // Keep headcount diagnostics inside the existing netkeiba past-5-runs panel.
+    // The details stay collapsed by default and do not add another page-level card.
     function showHeadcountDiagnostic(message){
       let box=document.getElementById('headcount-recovery-diagnostic');
       if(!box){
-        box=document.createElement('div');
+        const count=document.getElementById('histCount');
+        if(!count)return;
+        box=document.createElement('details');
         box.id='headcount-recovery-diagnostic';
-        box.style.cssText='position:relative;z-index:2;margin:12px 0;padding:10px 12px;max-height:180px;overflow:auto;background:#111827;color:#fff;border:1px solid #64748b;border-radius:10px;font:11px/1.45 -apple-system,BlinkMacSystemFont,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 2px 8px #0005';
-        document.body.appendChild(box);
+        box.style.cssText='margin-top:7px;padding:8px 10px;border:1px solid #33415f;border-radius:9px;font-size:12px;line-height:1.45;color:#b8c4dc;background:rgba(8,15,30,.32)';
+        const summary=document.createElement('summary');
+        summary.textContent='過去走・頭数取得の詳細';
+        summary.style.cssText='cursor:pointer;font-weight:700;list-style:disclosure-closed';
+        const body=document.createElement('div');
+        body.id='headcount-recovery-diagnostic-body';
+        body.style.cssText='margin-top:8px;padding-top:8px;border-top:1px solid rgba(120,145,185,.28);max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere';
+        box.append(summary,body);
+        const jockey=document.getElementById('jockeyHistCount');
+        (jockey||count).insertAdjacentElement('afterend',box);
       }
-      box.textContent=message;
+      const body=box.querySelector('#headcount-recovery-diagnostic-body');
+      if(body)body.textContent=message;
     }
     // Recover only missing past-race field sizes; do not re-fetch or redraw all history.
     async function recoverMissingFieldSizes(){
