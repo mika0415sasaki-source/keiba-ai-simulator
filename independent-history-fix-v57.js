@@ -1683,7 +1683,7 @@
         box.id='headcount-recovery-diagnostic';
         box.style.cssText='margin-top:7px;padding:8px 10px;border:1px solid #33415f;border-radius:9px;font-size:12px;line-height:1.45;color:#b8c4dc;background:rgba(8,15,30,.32)';
         const summary=document.createElement('summary');
-        summary.textContent='過去走・頭数取得の詳細';
+        summary.textContent='取得データ詳細（過去走・騎手・調教・調教師）';
         summary.style.cssText='cursor:pointer;font-weight:700;list-style:disclosure-closed';
         const body=document.createElement('div');
         body.id='headcount-recovery-diagnostic-body';
@@ -1693,7 +1693,7 @@
         (jockey||count).insertAdjacentElement('afterend',box);
       }
       const body=box.querySelector('#headcount-recovery-diagnostic-body');
-      if(body){const training=String(window.__trainingTrainerSummary||'調教・調教師データ：未取得');body.textContent=training+'\\n'+message;}
+      if(body){const training=String(window.__trainingTrainerSummary||'調教・調教師データ：未取得');body.textContent=training+'\n'+message;}
     }
     // Recover only missing past-race field sizes; do not re-fetch or redraw all history.
     async function recoverMissingFieldSizes(){
