@@ -104,7 +104,7 @@ const TRACKER_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-t
 const ODDS_API="https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/keiba-odds";
 const LEGACY_MEMKEY="keiba_ai_memory_v19";
 const DEF={speed:.22,last3f:.18,course:.14,distance:.14,jockey:.10,blood:.08,trainer:.06,condition:.08};
-let weights={...DEF},horses=[],evaluated=[],actual=[],raceMeta={},memoryStats=null,oddsCache={race_id:"",win:{},wide:{},trio:{},fetched_at:null},lastBetPlan=null;
+let weights={...DEF},horses=[],evaluated=[],actual=[],raceMeta={},memoryStats=null,oddsCache={race_id:"",win:{},wide:{},trio:{},fetched_at:null},lastBetPlan=null,trainingTrainerCache=new Map();
 async function api(action,payload={}){const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...payload})});const j=await r.json();if(!r.ok)throw new Error(j.error||"通信エラー");return j}
 async function nkFallback(names,race_url){
  const r=await fetch(NK_FALLBACK_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({names,race_url})});
@@ -119,6 +119,37 @@ async function memoryApi(action,payload={}){
  const j=await r.json().catch(()=>({error:"学習メモリAPIの応答を読めません"}));
  if(!r.ok)throw new Error(j.error||"学習メモリ通信エラー");
  return j;
+}
+async function loadTrainingTrainerData(){
+ const raceId=String(raceMeta?.race_id||"").replace(/\\D/g,"");
+ if(!/^20\\d{10}$/.test(raceId)||!horses.length)return null;
+ let data=trainingTrainerCache.get(raceId);
+ if(!data){
+  try{
+   const r=await fetch("https://qhzccahbevnqaoxdfnbx.supabase.co/functions/v1/netkeiba-training-trainer-v1",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({race_id:raceId})});
+   const j=await r.json().catch(()=>({error:"調教・調教師データの応答を読めません"}));
+   if(!r.ok)throw new Error(j.error||"調教・調教師データ取得エラー");
+   data=j;trainingTrainerCache.set(raceId,data);
+  }catch(e){
+   data={error:String(e?.message||e),horses:[]};trainingTrainerCache.set(raceId,data);
+  }
+ }
+ const norm=s=>String(s||"").normalize("NFKC").replace(/[\\s　・･]/g,"").toLowerCase();
+ const byName=new Map((data.horses||[]).map(x=>[norm(x.horse_name),x]));
+ for(const h of horses){
+  const x=byName.get(norm(h.name));
+  if(!x){h.training_status=data.error?"error":"unmatched";h.trainer_status=data.error?"error":"unmatched";continue}
+  h.training_records=Array.isArray(x.records)?x.records.slice(0,12):[];
+  h.training_latest=x.latest||null;
+  h.training_status=x.training_available?"available":"unavailable";
+  h.trainer_id=x.trainer_id||null;
+  h.trainer_name=x.trainer_name||null;
+  h.trainer_region=x.trainer_region||null;
+  h.trainer_status=x.trainer_available?"available":"unavailable";
+  h.training_source=x.source||"netkeiba";
+  h.training_fetched_at=data.fetched_at||null;
+ }
+ return data;
 }
 async function saveResultMemoryApi(payload={}){
  const r=await fetch(MEMORY_SAVE_API,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","Cache-Control":"no-cache"},body:JSON.stringify({action:"save_result",...payload})});
@@ -592,6 +623,15 @@ async function savePredictionSnapshot(mode="AI分析"){
     place_probability_rank:Number.isFinite(Number(h.placeProbabilityRankV337))?Number(h.placeProbabilityRankV337):null,
     current_jockey:sourceHorse.jockey||null,
     current_field_size:raceFieldSize,
+    training_status:sourceHorse.training_status||"not_requested",
+    training_records:Array.isArray(sourceHorse.training_records)?sourceHorse.training_records.slice(0,12):[],
+    training_latest:sourceHorse.training_latest||null,
+    trainer_id:sourceHorse.trainer_id||null,
+    trainer_name:sourceHorse.trainer_name||null,
+    trainer_region:sourceHorse.trainer_region||null,
+    trainer_status:sourceHorse.trainer_status||"not_requested",
+    training_source:sourceHorse.training_source||null,
+    training_fetched_at:sourceHorse.training_fetched_at||null,
     jockey_history_loaded:h.jockey_history_loaded===true,
     jockey_history_status:h.jockey_history_loaded===true?"complete":(h.jockey_history_error?"error":"incomplete"),
     jockey_history_count:history.length,
@@ -997,6 +1037,7 @@ document.getElementById("importRace").onclick=async()=>{
     raceMeta=j.meta||{}; oddsCache={race_id:"",win:{},wide:{},trio:{},fetched_at:null};
     raceMeta.race_id=raceIdFromUrl(url)||raceMeta.race_id||"";
     horses=j.horses.map(h=>({...h,history:[],histScores:null,jra_history:h.jra_history||[]}));
+    await loadTrainingTrainerData();
     for(const h of horses){if(Number.isFinite(+h.odds)&&+h.odds>0)oddsCache.win[String(+h.no)]={odds:+h.odds,popularity:null,source:"JRA出馬表"};}
     if(j.meta?.race_name)document.getElementById("raceName").value=j.meta.race_name;
     if(j.meta?.venue)[...document.getElementById("venue").options].forEach(o=>o.selected=o.value===j.meta.venue);
