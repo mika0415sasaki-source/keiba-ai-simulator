@@ -47,25 +47,48 @@ function rows(html: string) {
 }
 function parseTraining(html: string) {
   const byId = new Map<string, any>();
+  let current: any = null;
   for (const row of rows(html)) {
-    const horseLink = row.links.find(x => /\/horse\/[0-9a-z]{10}\/?/i.test(x.href));
-    if (!horseLink) continue;
-    const id = horseLink.href.match(/\/horse\/([0-9a-z]{10})/i)?.[1]?.toLowerCase();
-    if (!id) continue;
-    const entry = byId.get(id) || { horse_id: id, horse_name: horseLink.text, records: [] };
-    const evaluation = row.cells.map(x => x.toUpperCase()).find(x => /^[SABCD]$/.test(x)) || null;
-    entry.records.push({
-      cells: row.cells,
-      text: row.text,
+    const primaryHorseRow = /^\d+$/.test(row.cells[0] || "") &&
+      /^\d+$/.test(row.cells[1] || "") &&
+      row.links.some(x => /\/horse\/[0-9a-z]{10}\/?/i.test(x.href));
+    if (primaryHorseRow) {
+      const horseLink = row.links.find(x => /\/horse\/[0-9a-z]{10}\/?/i.test(x.href));
+      const id = horseLink?.href.match(/\/horse\/([0-9a-z]{10})/i)?.[1]?.toLowerCase();
+      if (!id) { current = null; continue; }
+      current = byId.get(id) || { horse_id: id, horse_name: horseLink.text, records: [], summary: null };
+      const evalValue = row.cells.map(x => x.toUpperCase()).find(x => /^[SABCD]$/.test(x)) || null;
+      current.summary = { text: row.text, cells: row.cells, review: row.cells.find(x => /\S/.test(x) && /態勢|仕上|動き|気配|順調|目立|手応|余力|良化/.test(x)) || null, evaluation: evalValue };
+      byId.set(id, current);
+      continue;
+    }
+    if (!current) continue;
+    const date = row.cells.find(x => /^20\d{2}\/\d{1,2}\/\d{1,2}/.test(x)) || null;
+    if (!date) continue;
+    const dateIndex = row.cells.indexOf(date);
+    const cells = row.cells.slice(dateIndex);
+    const evaluation = [...cells].reverse().find(x => /^[SABCD]$/.test(x.toUpperCase()))?.toUpperCase() || null;
+    const effort = cells.find(x => /^(馬也|一杯|強め|末強め|Ｇ強|強|軽め)$/.test(x)) || null;
+    const timeValues = cells.flatMap(x => [...x.matchAll(/\b\d{1,2}\.\d\b/g)].map(m => Number(m[0])));
+    current.records.push({
+      date,
+      course: cells[1] || null,
+      going: cells[2] || null,
+      rider: cells[3] || null,
+      times: timeValues,
+      paired_work: cells.find(x => /併入|先着|遅れ/.test(x)) || null,
+      position: cells.find(x => /^外|^中|^内/.test(x)) || null,
+      effort,
+      review: cells.find(x => /順調|動き|仕上|態勢|気配|余力|手応|良化|平凡|劣る/.test(x)) || null,
       evaluation,
-      source: "netkeiba-oikiri"
+      cells,
+      source: "netkeiba-oikiri-intermediate"
     });
-    byId.set(id, entry);
   }
   return [...byId.values()].map(entry => ({
     ...entry,
-    training_available: entry.records.length > 0,
-    latest: entry.records[0] || null
+    training_available: entry.records.length > 0 || !!entry.summary,
+    latest: entry.records[0] || entry.summary || null
   }));
 }
 function parseTrainers(html: string) {
@@ -135,7 +158,7 @@ Deno.serve(async request => {
     const raceId = String(body.race_id || url.searchParams.get("race_id") || "").replace(/\D/g, "");
     if (!/^20\d{10}$/.test(raceId)) return json({ error: "race_id不正" }, 422);
     const [trainingHtml, shutubaHtml] = await Promise.all([
-      page("https://race.netkeiba.com/race/oikiri.html?race_id=" + raceId),
+      page("https://race.netkeiba.com/race/oikiri.html?race_id=" + raceId + "&type=1"),
       page("https://race.netkeiba.com/race/shutuba.html?race_id=" + raceId)
     ]);
     const training = parseTraining(trainingHtml);
