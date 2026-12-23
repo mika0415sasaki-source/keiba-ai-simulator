@@ -136,11 +136,18 @@ async function loadTrainingTrainerData(){
  }
  window.__trainingTrainerDiagnostic=data.diagnostics||null;
  window.__trainingTrainerUnmatched=[];
- const norm=s=>String(s||"").normalize("NFKC").replace(/[\s　・･]/g,"").toLowerCase();
+ window.__trainingTrainerUnmatchedDetails=[];
+ const norm=s=>String(s||"").normalize("NFKC").replace(/[\\s　・･]/g,"").toLowerCase();
  const byName=new Map((data.horses||[]).map(x=>[norm(x.horse_name),x]));
+ const matchedSourceNames=new Set();
  for(const h of horses){
-  const x=byName.get(norm(h.name));
-  if(!x){window.__trainingTrainerUnmatched.push(h.name);h.training_status=data.error?"error":"unmatched";h.trainer_status=data.error?"error":"unmatched";continue}
+  const key=norm(h.name),x=byName.get(key);
+  if(!x){
+   window.__trainingTrainerUnmatched.push(h.name);
+   h.training_status=data.error?"error":"unmatched";h.trainer_status=data.error?"error":"unmatched";
+   continue;
+  }
+  matchedSourceNames.add(key);
   h.training_records=Array.isArray(x.records)?x.records.slice(0,12):[];
   h.training_latest=x.latest||null;
   h.training_summary=x.summary||null;
@@ -153,6 +160,8 @@ async function loadTrainingTrainerData(){
   h.training_source=x.source||"netkeiba";
   h.training_fetched_at=data.fetched_at||null;
  }
+ const unmatchedSource=(data.horses||[]).filter(x=>!matchedSourceNames.has(norm(x.horse_name))).map(x=>x.horse_name).filter(Boolean);
+ window.__trainingTrainerUnmatchedDetails=window.__trainingTrainerUnmatched.map(name=>({app_name:name,source_candidates:unmatchedSource}));
  return data;
 }
 async function saveResultMemoryApi(payload={}){
@@ -1075,8 +1084,9 @@ document.getElementById("importRace").onclick=async()=>{
     const trainerStatsN=horses.filter(h=>h.trainer_stats?.available===true).length;
     const trainerDiag=window.__trainingTrainerDiagnostic||{};
     const trainerStatsDetail=Number.isFinite(+trainerDiag.trainer_stats_requested_count)?`（成績ページ取得 ${trainerDiag.trainer_stats_fetched_count}/${trainerDiag.trainer_stats_requested_count}名・表解析 ${trainerDiag.trainer_stats_parsed_count}/${trainerDiag.trainer_stats_requested_count}名・取得失敗 ${trainerDiag.trainer_stats_failed_count}名・解析不可 ${trainerDiag.trainer_stats_unparsed_count}名）`:"（成績ページの内訳は未取得）";
+    const trainerNameMismatch=(window.__trainingTrainerUnmatchedDetails||[]).map(x=>`アプリ「${x.app_name}」/取得側「${(x.source_candidates||[]).join("、")||"候補なし"}」`).join("；");
     window.__trainingTrainerSummary=`調教 ${trainingN}/${horses.length}頭・調教師 ${trainerN}/${horses.length}頭・調教師成績 ${trainerStatsN}/${horses.length}頭`;
-    status("raceStatus",`${horses.length}頭を取り込みました。<br>コース：${document.getElementById("venue").value} ${document.getElementById("surface").value}${document.getElementById("distance").value}m<br>JRA前4走 ${jraHist}頭 / netkeiba5走 ${nkAuto}/${horses.length}頭${rejected?`（同名別馬疑い ${rejected}頭はJRAへ切替）`:""}<br>今回出走馬 ${memHit}/${horses.length}頭 保存済み<br>調教師名：${trainerN}/${horses.length}頭・調教師成績：${trainerStatsN}/${horses.length}頭${trainerStatsDetail}<br>実オッズ：単勝 ${winN}/${horses.length}頭・3連複 ${trioN}点<br>AI分析時にオッズを再取得して最新値へ更新します。`);
+    status("raceStatus",`${horses.length}頭を取り込みました。<br>コース：${document.getElementById("venue").value} ${document.getElementById("surface").value}${document.getElementById("distance").value}m<br>JRA前4走 ${jraHist}頭 / netkeiba5走 ${nkAuto}/${horses.length}頭${rejected?`（同名別馬疑い ${rejected}頭はJRAへ切替）`:""}<br>今回出走馬 ${memHit}/${horses.length}頭 保存済み<br>調教師名：${trainerN}/${horses.length}頭・調教師成績：${trainerStatsN}/${horses.length}頭${trainerStatsDetail}${trainerNameMismatch?`<br>馬名照合不一致：${trainerNameMismatch}`:""}<br>実オッズ：単勝 ${winN}/${horses.length}頭・3連複 ${trioN}点<br>AI分析時にオッズを再取得して最新値へ更新します。`);
   }catch(e){
     status("raceStatus",e.message,true);
   }
