@@ -134,11 +134,13 @@ async function loadTrainingTrainerData(){
    data={error:String(e?.message||e),horses:[]};trainingTrainerCache.set(raceId,data);
   }
  }
+ window.__trainingTrainerDiagnostic=data.diagnostics||null;
+ window.__trainingTrainerUnmatched=[];
  const norm=s=>String(s||"").normalize("NFKC").replace(/[\s　・･]/g,"").toLowerCase();
  const byName=new Map((data.horses||[]).map(x=>[norm(x.horse_name),x]));
  for(const h of horses){
   const x=byName.get(norm(h.name));
-  if(!x){h.training_status=data.error?"error":"unmatched";h.trainer_status=data.error?"error":"unmatched";continue}
+  if(!x){window.__trainingTrainerUnmatched.push(h.name);h.training_status=data.error?"error":"unmatched";h.trainer_status=data.error?"error":"unmatched";continue}
   h.training_records=Array.isArray(x.records)?x.records.slice(0,12):[];
   h.training_latest=x.latest||null;
   h.training_summary=x.summary||null;
