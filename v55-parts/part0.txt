@@ -162,6 +162,10 @@ async function loadTrainingTrainerData(){
  }
  const unmatchedSource=(data.horses||[]).filter(x=>!matchedSourceNames.has(norm(x.horse_name))).map(x=>x.horse_name).filter(Boolean);
  window.__trainingTrainerUnmatchedDetails=window.__trainingTrainerUnmatched.map(name=>({app_name:name,source_candidates:unmatchedSource}));
+ window.__trainingTrainerMissingDetails=horses.filter(h=>h.trainer_status!=="available"||h.trainer_stats?.available!==true).map(h=>({
+  horse_name:h.name||"馬名不明",trainer_name:h.trainer_name||"",trainer_id:h.trainer_id||"",
+  trainer_status:h.trainer_status||"unknown",stats_available:h.trainer_stats?.available===true
+ }));
  return data;
 }
 async function saveResultMemoryApi(payload={}){
