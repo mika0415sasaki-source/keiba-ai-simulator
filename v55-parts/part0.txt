@@ -1070,7 +1070,8 @@ document.getElementById("importRace").onclick=async()=>{
     const winN=horses.filter(h=>winOddsFor(h)).length,trioN=Object.keys(oddsCache?.trio||{}).length;
     const rejected=horses.filter(h=>h.netkeibaRejected).length;
     const trainingN=horses.filter(h=>h.training_status==="available").length,trainerN=horses.filter(h=>h.trainer_status==="available").length;
-    status("raceStatus",`${horses.length}頭を取り込みました。<br>コース：${document.getElementById("venue").value} ${document.getElementById("surface").value}${document.getElementById("distance").value}m<br>JRA前4走 ${jraHist}頭 / netkeiba5走 ${nkAuto}/${horses.length}頭${rejected?`（同名別馬疑い ${rejected}頭はJRAへ切替）`:""}<br>今回出走馬 ${memHit}/${horses.length}頭 保存済み<br>調教 ${trainingN}/${horses.length}頭・調教師 ${trainerN}/${horses.length}頭取得<br>実オッズ：単勝 ${winN}/${horses.length}頭・3連複 ${trioN}点<br>AI分析時にオッズを再取得して最新値へ更新します。`);
+    window.__trainingTrainerSummary=`調教 ${trainingN}/${horses.length}頭・調教師 ${trainerN}/${horses.length}頭取得`;
+    status("raceStatus",`${horses.length}頭を取り込みました。<br>コース：${document.getElementById("venue").value} ${document.getElementById("surface").value}${document.getElementById("distance").value}m<br>JRA前4走 ${jraHist}頭 / netkeiba5走 ${nkAuto}/${horses.length}頭${rejected?`（同名別馬疑い ${rejected}頭はJRAへ切替）`:""}<br>今回出走馬 ${memHit}/${horses.length}頭 保存済み<br>実オッズ：単勝 ${winN}/${horses.length}頭・3連複 ${trioN}点<br>AI分析時にオッズを再取得して最新値へ更新します。`);
   }catch(e){
     status("raceStatus",e.message,true);
   }
