@@ -118,6 +118,10 @@
     const effectRows=Array.isArray(evaluated)?evaluated:[];
     const jockeyEffects=effectRows.filter(h=>h&&Number.isFinite(Number(h.winJockeyEffectPpV337))&&Number.isFinite(Number(h.placeJockeyEffectPpV337))).sort((a,b)=>(Number(a.no)||999)-(Number(b.no)||999)).map(h=>'<div class="v350-jockey-row"><b>'+esc(h.no)+' '+esc(h.name||'')+'</b><span>1着 <strong>'+(Number(h.winJockeyEffectPpV337)>=0?'+':'')+Number(h.winJockeyEffectPpV337).toFixed(1)+'pt</strong></span><span>3着内 <strong>'+(Number(h.placeJockeyEffectPpV337)>=0?'+':'')+Number(h.placeJockeyEffectPpV337).toFixed(1)+'pt</strong></span></div>').join('');
     const jockeyEffectCount=effectRows.filter(h=>h&&Number.isFinite(Number(h.winJockeyEffectPpV337))&&Number.isFinite(Number(h.placeJockeyEffectPpV337))).length;
+    const trainerShadow=window.__trainerPlaceShadowV1||null;
+    const trainerShadowSection=trainerShadow
+      ?`<div class="v350-section"><div class="v350-head"><div><div class="v350-title">調教師成績の比較診断</div><div class="v350-sub">5%補助・買い目未反映／調教師成績取得 ${esc(trainerShadow.available)}/${esc(trainerShadow.total)}頭</div></div><span class="v350-badge">比較のみ</span></div><div class="v350-note"><b>現行の3着内率補完2頭：</b>${esc(trainerShadow.currentText)}</div><div class="v350-note"><b>調教師成績を仮適用した補完2頭：</b>${esc(trainerShadow.shadowText)}</div></div>`
+      :`<div class="v350-section"><div class="v350-title">調教師成績の比較診断</div><div class="v350-note">AI分析を実行すると、現行の補完2頭と調教師成績を仮適用した2頭を比較表示します。</div></div>`;
     host.innerHTML=`
       <div class="v350-section">
         <div class="v350-head">
@@ -155,7 +159,8 @@
       <div class="v350-section">
         <div class="v350-head"><div><div class="v350-title">騎手補正による確率変動（全体再配分を含む）</div><div class="v350-sub">騎手補正あり − なし（他馬への補正による全体の配分変化も含む）</div></div><span class="v350-badge">${jockeyEffectCount}頭</span></div>
         ${jockeyEffects?'<div class="v350-jockey-effects">'+jockeyEffects+'</div>':'<div class="v350-note">確率を計算すると、各馬の差がここに表示されます。</div>'}
-      </div>`;
+      </div>
+      ${trainerShadowSection}`;
     document.documentElement.dataset.uiSummaryStable='v350';
   }
 
