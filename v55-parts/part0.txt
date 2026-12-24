@@ -896,7 +896,7 @@ function fillLabel(k){
 function renderHorses(){
  const root=document.getElementById("horses"),fragment=document.createDocumentFragment();
  horses.forEach(h=>{
-  const d=document.createElement("div");d.className="card";d.style.marginBottom="8px";
+  const d=document.createElement("div");d.className="card";d.dataset.horseName=String(h.name||"");d.style.marginBottom="8px";
   const nk=h.histScores?.available;
   const jra=(h.jra_history||[]).length>0;
   const source=nk?"netkeiba 5走":jra?"JRA 前4走":"未取得";
