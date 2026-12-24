@@ -94,6 +94,32 @@
     }catch(e){console.warn('memory hydrate skipped',e)}
   }
 
+  function renderTrainerDiagnostic(){
+    const anchor=el('histCount');if(!anchor)return;
+    let panel=el('trainer-data-diagnostic');
+    if(!panel){
+      panel=document.createElement('details');panel.id='trainer-data-diagnostic';
+      panel.style.cssText='margin-top:8px;padding:8px 10px;border:1px solid #33415f;border-radius:9px;font-size:12px;line-height:1.5;color:var(--s);background:rgba(8,15,30,.22)';
+      const summary=document.createElement('summary');summary.textContent='調教師の取得診断を表示';summary.style.cssText='cursor:pointer;font-weight:700';
+      const body=document.createElement('div');body.id='trainer-data-diagnostic-body';body.style.cssText='margin-top:7px;white-space:pre-wrap;overflow-wrap:anywhere';
+      panel.append(summary,body);anchor.insertAdjacentElement('afterend',panel);
+    }
+    const missing=Array.isArray(window.__trainerDataMissingDetails)?window.__trainerDataMissingDetails:[];
+    const d=window.__trainerDataDiagnostic||{};
+    const requested=Number(d.trainer_profile_fallback_requested_count||0);
+    const resolved=Number(d.trainer_profile_fallback_resolved_count||0);
+    const lines=[
+      window.__trainerDataSummary||'調教師データ：取得結果なし',
+      '調教師リンク：'+(d.shutuba_trainer_links??'未取得')+'件',
+      requested?'プロフィール補完：'+resolved+'/'+requested+'頭':'プロフィール補完：対象なし',
+      '調教師成績：取得 '+(d.trainer_stats_fetched_count??'未取得')+'/'+(d.trainer_stats_requested_count??'未取得')+'名 / 解析 '+(d.trainer_stats_parsed_count??'未取得')+'名'
+    ];
+    if(missing.length)lines.push('未確認：'+missing.map(x=>x.horse_name+'（'+(x.trainer_name||'調教師名なし')+'／'+(x.stats_available?'成績あり':'成績なし')+'）').join('、'));
+    const unmatched=Array.isArray(window.__trainerDataUnmatched)?window.__trainerDataUnmatched:[];
+    if(unmatched.length)lines.push('馬名照合できず：'+unmatched.join('、'));
+    const body=panel.querySelector('#trainer-data-diagnostic-body');if(body)body.textContent=lines.join('\n');
+  }
+
   async function importRace(){
     const btn=el('importRace');if(state.importing){try{state.importController?.abort('user')}catch(_){};return}
     const url=String(el('raceUrl')?.value||'').trim();if(!url){setStatus('raceStatus','JRA または netkeiba の出馬表URLを入れてください。',true);return}
@@ -118,9 +144,10 @@
               stats?.place_rate!=null?('複勝率 '+stats.place_rate+'%'):''
             ].filter(Boolean).join(' / ');
           }
+          renderTrainerDiagnostic();
         }
       }catch(e){console.warn('trainer acquisition skipped',e)}
-      setStatus('raceStatus',`${horses.length}頭の出馬表を取得しました。\\n血統を保存データから補完しています。脚質・ペースは過去走取得後に判定します。`);
+      setStatus('raceStatus',`${horses.length}頭の出馬表を取得しました。`);
     }catch(e){if(mySeq===state.seq)setStatus('raceStatus',e?.message||String(e),true)}finally{if(mySeq===state.seq){state.importing=false;state.importController=null;if(btn){btn.disabled=false;btn.textContent='出馬表取込'}}}
   }
 
