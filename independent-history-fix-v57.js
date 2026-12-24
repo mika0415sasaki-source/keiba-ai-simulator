@@ -1394,12 +1394,31 @@
 
     const originalRenderHorses=renderHorses;
     renderHorses=function(){
+      const root=document.getElementById('horses');
+      let anchorName='',anchorTop=0;
+      if(root){
+        for(const card of root.children){
+          const rect=card.getBoundingClientRect();
+          if(rect.bottom>0&&rect.top<window.innerHeight){
+            anchorName=String(card.dataset.horseName||'');
+            anchorTop=rect.top;
+            if(anchorName)break;
+          }
+        }
+      }
       sanitizeAllHistories();
       applyVerifiedHistories();
       applyCurrentRoster();
       clearPreentryOdds();
       const value=originalRenderHorses.apply(this,arguments);
       improveHorseHistoryPresentation();
+      if(anchorName)requestAnimationFrame(()=>{
+        const target=[...root.children].find(card=>String(card.dataset.horseName||'')===anchorName);
+        if(target){
+          const delta=target.getBoundingClientRect().top-anchorTop;
+          if(Math.abs(delta)>1)window.scrollBy(0,delta);
+        }
+      });
       scheduleOddsFix();
       return value;
     };
@@ -1683,7 +1702,7 @@
         box.id='headcount-recovery-diagnostic';
         box.style.cssText='margin-top:7px;padding:8px 10px;border:1px solid #33415f;border-radius:9px;font-size:12px;line-height:1.45;color:#b8c4dc;background:rgba(8,15,30,.32)';
         const summary=document.createElement('summary');
-        summary.textContent='取得データ詳細（過去走・騎手・調教・調教師）';
+        summary.textContent='取得データ詳細（過去走・騎手・調教師）';
         summary.style.cssText='cursor:pointer;font-weight:700;list-style:disclosure-closed';
         const body=document.createElement('div');
         body.id='headcount-recovery-diagnostic-body';
@@ -1695,24 +1714,23 @@
       const body=box.querySelector('#headcount-recovery-diagnostic-body');
       if(body){
         body.replaceChildren();
-        const training=String(window.__trainingTrainerSummary||'調教・調教師データ：未取得');
+        const trainer=String(window.__trainerDataSummary||'調教師データ：未取得');
         const overview=document.createElement('div');
-        overview.textContent=training;
+        overview.textContent=trainer;
         body.appendChild(overview);
-        const missing=Array.isArray(window.__trainingTrainerMissingDetails)?window.__trainingTrainerMissingDetails:[];
+        const missing=Array.isArray(window.__trainerDataMissingDetails)?window.__trainerDataMissingDetails:[];
         if(missing.length){
           const line=document.createElement('div');
           line.style.cssText='margin-top:5px;color:#ffd28a';
           line.textContent='調教師データ未確認：'+missing.map(x=>x.horse_name+'（'+(x.trainer_name||'調教師名なし')+'／'+(x.stats_available?'成績あり':'成績なし')+'）').join('、');
           body.appendChild(line);
         }
-        const d=window.__trainingTrainerDiagnostic||null;
+        const d=window.__trainerDataDiagnostic||null;
         const diagnostic=d?[
-          '調教データ：一覧 '+(d.summary_horse_rows??'?')+'頭 / 中間 '+(d.detail_horse_rows??'?')+'頭',
           '調教師リンク：'+(d.shutuba_trainer_links??'?')+'件 / プロフィール補完 '+(d.trainer_profile_fallback_resolved_count??0)+'/'+(d.trainer_profile_fallback_requested_count??0)+'頭',
           '調教師成績：取得 '+(d.trainer_stats_fetched_count??'?')+'/'+(d.trainer_stats_requested_count??'?')+'名 / 解析 '+(d.trainer_stats_parsed_count??'?')+'名'
         ].join('\\n'):'取得解析診断：未取得';
-        const unmatched=(window.__trainingTrainerUnmatched||[]).length?('馬名照合できず：'+window.__trainingTrainerUnmatched.join('、')):'';
+        const unmatched=(window.__trainerDataUnmatched||[]).length?('馬名照合できず：'+window.__trainerDataUnmatched.join('、')):'';
         const detail=document.createElement('details');
         detail.style.cssText='margin-top:7px';
         const summary=document.createElement('summary');
