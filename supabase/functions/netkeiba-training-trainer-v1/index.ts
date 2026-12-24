@@ -133,7 +133,7 @@ function parseHorseProfileTrainer(html: string) {
   const labelIndex = html.indexOf("調教師");
   if (labelIndex < 0) return null;
   const context = html.slice(labelIndex, labelIndex + 5000);
-  const links = [...context.matchAll(/<a\\b[^>]*href=["']([^"']*\\/trainer\\/(?:result\\/(?:recent\\/)?)?([0-9]+)\\/?[^"']*)["'][^>]*>([\\s\\S]*?)<\\/a>/gi)];
+  const links = [...context.matchAll(/<a\b[^>]*href=["']([^"']*\/trainer\/(?:result\/(?:recent\/)?)?([0-9]+)\/?[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)];
   for (const match of links) {
     const trainerName = strip(match[3]);
     if (!trainerName || trainerName.length > 30) continue;
