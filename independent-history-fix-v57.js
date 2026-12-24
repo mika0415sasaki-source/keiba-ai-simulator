@@ -1648,7 +1648,7 @@
             const missing=horses.length-jockeyResult.loaded;
             const failed=String(jockeyResult.reason||'');
             const network=/Load failed|Failed to fetch|NetworkError/i.test(failed);
-            const jockeyDiag=String(jockeyResult.diag||'');
+            const jockeyDiag=String(jockeyResult.diag||'').replace(/・未取得例.*?(?=・処理|・段階|$)/g,'');
             const refreshDiag=window.__lastRankingProbabilityRefreshV337||null;
             const refreshText=refreshDiag?.baselineAvailable
               ?' ／ 再適用差分（補正反映後の再計算）：1着率 '+refreshDiag.winChanged+'/'+refreshDiag.compared+'頭（最大'+refreshDiag.maxWinDelta+'pt）・3着内率 '+refreshDiag.placeChanged+'/'+refreshDiag.compared+'頭（最大'+refreshDiag.maxPlaceDelta+'pt）・AI順位変更 '+refreshDiag.aiRankChanged+'頭'
@@ -1691,72 +1691,17 @@
 
     renderHorses();
     let attempts=0;
-    // Keep headcount diagnostics inside the existing netkeiba past-5-runs panel.
-    // The details stay collapsed by default and do not add another page-level card.
+    // Diagnostic overlay only: leave history loading, matching, and rendering logic unchanged.
     function showHeadcountDiagnostic(message){
       let box=document.getElementById('headcount-recovery-diagnostic');
       if(!box){
-        const count=document.getElementById('histCount');
-        if(!count)return;
-        box=document.createElement('details');
+        box=document.createElement('div');
         box.id='headcount-recovery-diagnostic';
-        box.style.cssText='margin-top:7px;padding:8px 10px;border:1px solid #33415f;border-radius:9px;font-size:12px;line-height:1.45;color:#b8c4dc;background:rgba(8,15,30,.32)';
-        const summary=document.createElement('summary');
-        summary.textContent='取得状況の詳細（過去走・騎手・調教師）';
-        summary.style.cssText='cursor:pointer;font-weight:700;list-style:disclosure-closed';
-        const body=document.createElement('div');
-        body.id='headcount-recovery-diagnostic-body';
-        body.style.cssText='margin-top:8px;padding-top:8px;border-top:1px solid rgba(120,145,185,.28);max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere';
-        box.append(summary,body);
-        const jockey=document.getElementById('jockeyHistCount');
-        (jockey||count).insertAdjacentElement('afterend',box);
+        box.style.cssText='position:relative;z-index:2;margin:12px 0;padding:10px 12px;max-height:180px;overflow:auto;background:#111827;color:#fff;border:1px solid #64748b;border-radius:10px;font:11px/1.45 -apple-system,BlinkMacSystemFont,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 2px 8px #0005';
+        document.body.appendChild(box);
       }
-      const body=box.querySelector('#headcount-recovery-diagnostic-body');
-      if(body){
-        body.replaceChildren();
-        const trainer=String(window.__trainerDataSummary||'調教師データ：未取得');
-        const overview=document.createElement('div');
-        overview.textContent=trainer;
-        body.appendChild(overview);
-        const missing=Array.isArray(window.__trainerDataMissingDetails)?window.__trainerDataMissingDetails:[];
-        if(missing.length){
-          const line=document.createElement('div');
-          line.style.cssText='margin-top:5px;color:#ffd28a';
-          line.textContent='調教師データ未確認：'+missing.map(x=>x.horse_name+'（'+(x.trainer_name||'調教師名なし')+'／'+(x.stats_available?'成績あり':'成績なし')+'）').join('、');
-          body.appendChild(line);
-        }
-        const d=window.__trainerDataDiagnostic||null;
-        const profileRequested=Number(d?.trainer_profile_fallback_requested_count??0);
-        const profileResolved=Number(d?.trainer_profile_fallback_resolved_count??0);
-        const profileSummary=profileRequested>0?`プロフィール補完：${profileResolved}/${profileRequested}頭`:'プロフィール補完：対象なし';
-        const diagnostic=d?[
-          '調教師リンク：'+(d.shutuba_trainer_links??'?')+'件',
-          profileSummary,
-          '調教師成績：取得 '+(d.trainer_stats_fetched_count??'?')+'/'+(d.trainer_stats_requested_count??'?')+'名 / 解析 '+(d.trainer_stats_parsed_count??'?')+'名'
-        ].join('\n'):'取得解析診断：未取得';
-        const unmatched=(window.__trainerDataUnmatched||[]).length?('馬名照合できず：'+window.__trainerDataUnmatched.join('、')):'';
-        const detail=document.createElement('details');
-        detail.style.cssText='margin-top:7px';
-        const summary=document.createElement('summary');
-        summary.textContent='取得診断の詳細を表示';
-        summary.style.cssText='cursor:pointer;font-weight:600';
-        const pre=document.createElement('div');
-        pre.style.cssText='margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere';
-        pre.textContent=[message,diagnostic,unmatched].filter(Boolean).join('\n');
-        detail.append(summary,pre);
-        body.appendChild(detail);
-      }
+      box.textContent=message;
     }
-    // 取得状況の表示領域は出馬表取込前に用意し、取得完了時に中身だけ更新する。
-    const historyCountAnchor=document.getElementById('histCount');
-    if(historyCountAnchor&&!document.getElementById('jockeyHistCount')){
-      const placeholder=document.createElement('div');
-      placeholder.id='jockeyHistCount';
-      placeholder.style.cssText='margin-top:7px;padding:8px 10px;border:1px solid #33415f;border-radius:9px;font-size:12px;line-height:1.45;color:#b8c4dc;background:rgba(8,15,30,.32)';
-      placeholder.textContent='騎手全履歴：出馬表取り込み後に表示します';
-      historyCountAnchor.insertAdjacentElement('afterend',placeholder);
-    }
-    showHeadcountDiagnostic('出馬表取り込み後に取得状況を更新します。');
     // Recover only missing past-race field sizes; do not re-fetch or redraw all history.
     async function recoverMissingFieldSizes(){
       const roster=Array.isArray(horses)?horses:[];
