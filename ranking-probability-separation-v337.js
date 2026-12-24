@@ -448,6 +448,56 @@
   }
   window.__refreshRankingProbabilityV337=refreshAfterHistory;
 
+  function trainerPlaceShadow(rows){
+    const readStats=group=>{
+      if(!group||typeof group!=='object')return null;
+      const values=['wins','seconds','thirds','unplaced'].map(k=>Number(group[k]));
+      if(values.some(v=>!Number.isFinite(v)||v<0))return null;
+      const starts=values.reduce((s,v)=>s+v,0);
+      if(starts<=0)return null;
+      return {starts,places:values[0]+values[1]+values[2],rate:(values[0]+values[1]+values[2])/starts*100};
+    };
+    const records=rows.map(h=>{
+      const stats=h?.trainer_stats;
+      if(stats?.available!==true)return null;
+      return {career:readStats(stats.career),year:readStats(stats.current_year)};
+    }).filter(Boolean);
+    const baselineValues=records.map(x=>x.career?.rate??x.year?.rate).filter(Number.isFinite);
+    const baseline=baselineValues.length?baselineValues.reduce((s,v)=>s+v,0)/baselineValues.length:25;
+    const scored=rows.map(h=>{
+      const base=Number(h?.placeModelScoreV337);
+      const stats=h?.trainer_stats;
+      if(!Number.isFinite(base)||stats?.available!==true)return {horse:h,base,score:base,trainerRate:null,samples:0};
+      const career=readStats(stats.career),year=readStats(stats.current_year);
+      if(!career&&!year)return {horse:h,base,score:base,trainerRate:null,samples:0};
+      const careerPost=career?(career.places+baseline*40)/(career.starts+40):baseline;
+      const yearPost=year?(year.places+careerPost*20)/(year.starts+20):careerPost;
+      const trainerRate=career?careerPost*.70+yearPost*.30:yearPost;
+      return {
+        horse:h,base,
+        // 3着内モデルの既存スコアに調教師成績を5%だけ加えた診断用スコア。
+        // 実際のplace / placeProbabilityRankV337 / 買い目には一切書き戻さない。
+        score:base*.95+trainerRate*.05,
+        trainerRate:tenth(trainerRate),
+        samples:(career?.starts||0)+(year?.starts||0)
+      };
+    });
+    const win6=[...rows].sort((a,b)=>(Number(b?.winP)||0)-(Number(a?.winP)||0)||(Number(b?.score)||0)-(Number(a?.score)||0)||(+a?.no||999)-(+b?.no||999)).slice(0,6);
+    const winSet=new Set(win6);
+    const candidates=scored.filter(x=>!winSet.has(x.horse));
+    const current=[...candidates].sort((a,b)=>(Number(a.horse?.placeProbabilityRankV337)||999)-(Number(b.horse?.placeProbabilityRankV337)||999)||(Number(b.base)||0)-(Number(a.base)||0)||(+a.horse?.no||999)-(+b.horse?.no||999)).slice(0,2);
+    const shadow=[...candidates].sort((a,b)=>(Number(b.score)||0)-(Number(a.score)||0)||(Number(b.base)||0)-(Number(a.base)||0)||(+a.horse?.no||999)-(+b.horse?.no||999)).slice(0,2);
+    const label=x=>x.map(v=>`${v.horse?.no} ${v.horse?.name||''}（現行${tenth(Number(v.base)||0)}点／調教師${v.trainerRate===null?'未取得':v.trainerRate+'%'}／比較${tenth(Number(v.score)||0)}点）`).join('、')||'該当なし';
+    const result={
+      baseline:tenth(baseline),available:scored.filter(x=>x.trainerRate!==null).length,
+      total:rows.length,currentComplement:current.map(x=>({no:x.horse?.no,name:x.horse?.name,score:x.base})),
+      shadowComplement:shadow.map(x=>({no:x.horse?.no,name:x.horse?.name,score:x.score,trainerRate:x.trainerRate,samples:x.samples})),
+      currentText:label(current),shadowText:label(shadow)
+    };
+    window.__trainerPlaceShadowV1=result;
+    return result;
+  }
+
   function annotateUi(){
     let rows=[];try{rows=activeRows(evaluated)}catch(_){return}
     if(!rows.length)return;
@@ -518,7 +568,7 @@
       if(!d){d=document.createElement('div');d.dataset.rankProbV337='1';d.style.marginTop='10px';evidence.appendChild(d)}
       const diag=[...rows].sort((a,b)=>(Number(b?.placeModelScoreV337)||0)-(Number(a?.placeModelScoreV337)||0)||(+a?.no||999)-(+b?.no||999)).map(h=>`${h.no}:${tenth(Number(h.placeModelScoreV337)||0)}点／騎手相性${tenth(Number(h.jockeyFullHistoryScoreV1)||65)}点・${Number(h.jockeyFullHistorySamplesV1)||0}件→${h.placeProbabilityRankV337}位`).join('　');
       const effect=[...rows].sort((a,b)=>(Number(b?.winJockeyEffectPpV337)||0)-(Number(a?.winJockeyEffectPpV337)||0)||(+a?.no||999)-(+b?.no||999)).map(h=>`${h.no}:${h.name||''} 1着 ${Number(h.winJockeyEffectPpV337)>=0?'+':''}${h.winJockeyEffectPpV337}pt／3着内 ${Number(h.placeJockeyEffectPpV337)>=0?'+':''}${h.placeJockeyEffectPpV337}pt`).join('　');
-      d.innerHTML=`<b>順位・確率の分離 v337：</b> AI指数は能力・適性のみ。1着率は勝ち切る強度、3着内率は直近5走の複勝圏実績・着順安定度・コース/距離/馬場・上がり・騎手相性を別モデルで統合。単勝市場が取得できる場合のみ15%を補助的に加味。<br><small>内部3着内モデル：${diag}<br>騎手相性の実確率差（騎手補正あり−なし）：${effect}</small>`;
+      const trainerShadow=trainerPlaceShadow(rows);\n      d.innerHTML=`<b>順位・確率の分離 v337：</b> AI指数は能力・適性のみ。1着率は勝ち切る強度、3着内率は直近5走の複勝圏実績・着順安定度・コース/距離/馬場・上がり・騎手相性を別モデルで統合。単勝市場が取得できる場合のみ15%を補助的に加味。<br><small>内部3着内モデル：${diag}<br>騎手相性の実確率差（騎手補正あり−なし）：${effect}<br><b>調教師成績の比較診断（5%補助・買い目未反映）</b>：取得 ${trainerShadow.available}/${trainerShadow.total}頭／現行の補完2頭：${trainerShadow.currentText}<br>調教師補助を仮適用した補完2頭：${trainerShadow.shadowText}</small>`;
     }
   }
 
