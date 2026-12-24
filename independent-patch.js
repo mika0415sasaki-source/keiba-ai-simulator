@@ -133,9 +133,6 @@
       }catch(e){if(!silent)status('histStatus','netkeiba取得処理でエラー：'+(e.message||String(e)),true);renderHorses();return {ok:0,total:horses.length,error:e}}
     };
 
-    async function saveImportedHorses(list){
-      try{await fetch(MEMORY_API_URL,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save_horses',horses:list})})}catch(e){console.warn('save_horses',e)}
-    }
 
     async function refreshForecast(url,list){
       for(const h of list){h.forecast_odds=null;h.forecast_popularity=null;h.popularity=null;h.odds=null;}
@@ -163,8 +160,7 @@
         window.__preentryMode=true;
         try{oddsCache={race_id:'',win:{},wide:{},trio:{},fetched_at:null}}catch(e){console.warn('clear preentry odds cache',e)}
         j.horses=(j.horses||[]).map((h,i)=>({...h,no:i+1,jra_history:[],provisional:true,provisional_no:true,forecast_odds:null,forecast_popularity:null,popularity:null,odds:null}));
-        await refreshForecast(s,j.horses);
-        await saveImportedHorses(j.horses);
+        refreshForecast(s,j.horses);
         j.meta={...(j.meta||{}),source:'netkeiba',provisional:true,odds_type:'forecast'}; scheduleFix(); return j;
       }
       window.__preentryMode=false;
