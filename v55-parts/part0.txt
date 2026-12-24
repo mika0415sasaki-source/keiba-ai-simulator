@@ -1077,9 +1077,6 @@ document.getElementById("importRace").onclick=async()=>{
     const rejected=horses.filter(h=>h.netkeibaRejected).length;
     const trainerN=horses.filter(h=>h.trainer_status==="available").length;
     const trainerStatsN=horses.filter(h=>h.trainer_stats?.available===true).length;
-    const trainerDiag=window.__trainerDataDiagnostic||{};
-    const trainerStatsDetail=Number.isFinite(+trainerDiag.trainer_stats_requested_count)?`（成績ページ取得 ${trainerDiag.trainer_stats_fetched_count}/${trainerDiag.trainer_stats_requested_count}名・表解析 ${trainerDiag.trainer_stats_parsed_count}/${trainerDiag.trainer_stats_requested_count}名・取得失敗 ${trainerDiag.trainer_stats_failed_count}名・解析不可 ${trainerDiag.trainer_stats_unparsed_count}名）`:"（成績ページの内訳は未取得）";
-    const trainerNameMismatch=(window.__trainerDataUnmatchedDetails||[]).map(x=>`アプリ「${x.app_name}」/取得側「${(x.source_candidates||[]).join("、")||"候補なし"}」`).join("；");
     window.__trainerDataSummary=`調教師 ${trainerN}/${horses.length}頭・調教師成績 ${trainerStatsN}/${horses.length}頭`;
     status("raceStatus",`${horses.length}頭を取り込みました。調教師 ${trainerN}/${horses.length}頭・成績 ${trainerStatsN}/${horses.length}頭。`);
   }catch(e){
