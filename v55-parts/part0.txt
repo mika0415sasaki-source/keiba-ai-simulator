@@ -1078,7 +1078,7 @@ document.getElementById("importRace").onclick=async()=>{
     const trainerN=horses.filter(h=>h.trainer_status==="available").length;
     const trainerStatsN=horses.filter(h=>h.trainer_stats?.available===true).length;
     window.__trainerDataSummary=`調教師 ${trainerN}/${horses.length}頭・調教師成績 ${trainerStatsN}/${horses.length}頭`;
-    status("raceStatus",`${horses.length}頭を取り込みました。調教師 ${trainerN}/${horses.length}頭・成績 ${trainerStatsN}/${horses.length}頭。`);
+    status("raceStatus",`${horses.length}頭を取り込みました。`);
   }catch(e){
     status("raceStatus",e.message,true);
   }
