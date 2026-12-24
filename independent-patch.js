@@ -133,29 +133,32 @@
     };
 
 
-    async function refreshForecast(url,list){
-      for(const h of list){h.forecast_odds=null;h.forecast_popularity=null;h.popularity=null;h.odds=null;}
+    async function fetchJson(url,body,ms){
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms||10000);
       try{
-        const r=await fetch(NK_FORECAST_API,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Cache-Control':'no-cache'},body:JSON.stringify({url,names:list.map(h=>h.name)})});
-        const j=await r.json().catch(()=>({results:[]}));
-        if(!r.ok)throw new Error(j.error||'netkeiba予想オッズ取得エラー');
+        const r=await fetch(url,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Cache-Control':'no-cache'},body:JSON.stringify(body),signal:controller.signal});
+        const j=await r.json().catch(()=>({}));
+        if(!r.ok)throw new Error(j.error||'取得エラー');
+        return j;
+      }finally{clearTimeout(timer)}
+    }
+    async function refreshForecast(url,list){
+      try{
+        const j=await fetchJson(NK_FORECAST_API,{url,names:list.map(h=>h.name)},8000);
         for(const rr of j.results||[]){
           const h=list.find(x=>cleanName(x.name)===cleanName(rr.name));if(!h)continue;
           const o=n(rr.odds),p=n(rr.popularity);
           if(o!==null){h.forecast_odds=o;h.odds=o;}
           if(p!==null){h.forecast_popularity=p;h.popularity=p;}
         }
-      }catch(e){console.warn('forecast odds',e)}
+      }catch(e){if(e?.name!=='AbortError')console.warn('forecast odds',e)}
     }
 
     const baseJraImport=jraImport;
     jraImport=async function(url){
       const s=String(url||'').trim();
       if(/netkeiba\.com/i.test(s)){
-        const apiUrl=NETKEIBA_RACE_IMPORT+'?t='+Date.now();
-        const r=await fetch(apiUrl,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Cache-Control':'no-cache'},body:JSON.stringify({url:s})});
-        const j=await r.json().catch(()=>({error:'netkeiba出馬表の応答を読み込めません'}));
-        if(!r.ok)throw new Error(j.error||'netkeiba出馬表取込エラー');
+        const j=await fetchJson(NETKEIBA_RACE_IMPORT,{url:s},15000);
         window.__preentryMode=true;
         try{oddsCache={race_id:'',win:{},wide:{},trio:{},fetched_at:null}}catch(e){console.warn('clear preentry odds cache',e)}
         j.horses=(j.horses||[]).map((h,i)=>({...h,no:i+1,jra_history:[],provisional:true,provisional_no:true,forecast_odds:null,forecast_popularity:null,popularity:null,odds:null}));
