@@ -568,7 +568,8 @@
       if(!d){d=document.createElement('div');d.dataset.rankProbV337='1';d.style.marginTop='10px';evidence.appendChild(d)}
       const diag=[...rows].sort((a,b)=>(Number(b?.placeModelScoreV337)||0)-(Number(a?.placeModelScoreV337)||0)||(+a?.no||999)-(+b?.no||999)).map(h=>`${h.no}:${tenth(Number(h.placeModelScoreV337)||0)}点／騎手相性${tenth(Number(h.jockeyFullHistoryScoreV1)||65)}点・${Number(h.jockeyFullHistorySamplesV1)||0}件→${h.placeProbabilityRankV337}位`).join('　');
       const effect=[...rows].sort((a,b)=>(Number(b?.winJockeyEffectPpV337)||0)-(Number(a?.winJockeyEffectPpV337)||0)||(+a?.no||999)-(+b?.no||999)).map(h=>`${h.no}:${h.name||''} 1着 ${Number(h.winJockeyEffectPpV337)>=0?'+':''}${h.winJockeyEffectPpV337}pt／3着内 ${Number(h.placeJockeyEffectPpV337)>=0?'+':''}${h.placeJockeyEffectPpV337}pt`).join('　');
-      const trainerShadow=trainerPlaceShadow(rows);\n      d.innerHTML=`<b>順位・確率の分離 v337：</b> AI指数は能力・適性のみ。1着率は勝ち切る強度、3着内率は直近5走の複勝圏実績・着順安定度・コース/距離/馬場・上がり・騎手相性を別モデルで統合。単勝市場が取得できる場合のみ15%を補助的に加味。<br><small>内部3着内モデル：${diag}<br>騎手相性の実確率差（騎手補正あり−なし）：${effect}<br><b>調教師成績の比較診断（5%補助・買い目未反映）</b>：取得 ${trainerShadow.available}/${trainerShadow.total}頭／現行の補完2頭：${trainerShadow.currentText}<br>調教師補助を仮適用した補完2頭：${trainerShadow.shadowText}</small>`;
+      const trainerShadow=trainerPlaceShadow(rows);
+      d.innerHTML=`<b>順位・確率の分離 v337：</b> AI指数は能力・適性のみ。1着率は勝ち切る強度、3着内率は直近5走の複勝圏実績・着順安定度・コース/距離/馬場・上がり・騎手相性を別モデルで統合。単勝市場が取得できる場合のみ15%を補助的に加味。<br><small>内部3着内モデル：${diag}<br>騎手相性の実確率差（騎手補正あり−なし）：${effect}<br><b>調教師成績の比較診断（5%補助・買い目未反映）</b>：取得 ${trainerShadow.available}/${trainerShadow.total}頭／現行の補完2頭：${trainerShadow.currentText}<br>調教師補助を仮適用した補完2頭：${trainerShadow.shadowText}</small>`;
     }
   }
 
