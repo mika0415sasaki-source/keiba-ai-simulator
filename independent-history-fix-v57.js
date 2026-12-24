@@ -1702,7 +1702,7 @@
         box.id='headcount-recovery-diagnostic';
         box.style.cssText='margin-top:7px;padding:8px 10px;border:1px solid #33415f;border-radius:9px;font-size:12px;line-height:1.45;color:#b8c4dc;background:rgba(8,15,30,.32)';
         const summary=document.createElement('summary');
-        summary.textContent='取得データ詳細（過去走・騎手・調教師）';
+        summary.textContent='取得状況の詳細（過去走・騎手・調教師）';
         summary.style.cssText='cursor:pointer;font-weight:700;list-style:disclosure-closed';
         const body=document.createElement('div');
         body.id='headcount-recovery-diagnostic-body';
@@ -1726,15 +1726,19 @@
           body.appendChild(line);
         }
         const d=window.__trainerDataDiagnostic||null;
+        const profileRequested=Number(d?.trainer_profile_fallback_requested_count??0);
+        const profileResolved=Number(d?.trainer_profile_fallback_resolved_count??0);
+        const profileSummary=profileRequested>0?`プロフィール補完：${profileResolved}/${profileRequested}頭`:'プロフィール補完：対象なし';
         const diagnostic=d?[
-          '調教師リンク：'+(d.shutuba_trainer_links??'?')+'件 / プロフィール補完 '+(d.trainer_profile_fallback_resolved_count??0)+'/'+(d.trainer_profile_fallback_requested_count??0)+'頭',
+          '調教師リンク：'+(d.shutuba_trainer_links??'?')+'件',
+          profileSummary,
           '調教師成績：取得 '+(d.trainer_stats_fetched_count??'?')+'/'+(d.trainer_stats_requested_count??'?')+'名 / 解析 '+(d.trainer_stats_parsed_count??'?')+'名'
-        ].join('\\n'):'取得解析診断：未取得';
+        ].join('\n'):'取得解析診断：未取得';
         const unmatched=(window.__trainerDataUnmatched||[]).length?('馬名照合できず：'+window.__trainerDataUnmatched.join('、')):'';
         const detail=document.createElement('details');
         detail.style.cssText='margin-top:7px';
         const summary=document.createElement('summary');
-        summary.textContent='技術的な取得診断を表示';
+        summary.textContent='取得診断の詳細を表示';
         summary.style.cssText='cursor:pointer;font-weight:600';
         const pre=document.createElement('div');
         pre.style.cssText='margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere';
@@ -1753,7 +1757,7 @@
       let excludedChanged=false;
       showHeadcountDiagnostic('除外・取消の履歴を照合中…');
       if(!targets.length){
-        showHeadcountDiagnostic('頭数取得 診断結果\n出走馬データ: '+roster.length+'頭 / 過去走あり: '+roster.filter(h=>(h.history||[]).length).length+'頭\n頭数未取得の馬: '+missingRoster.length+'頭 / 頭数未取得の過去走: '+missingRoster.reduce((n,h)=>n+(h.history||[]).filter(run=>!(Number(run.field_size)>=2&&Number(run.field_size)<=30)).length,0)+'走\n馬IDなし・形式不正: '+missingHorseId.length+'頭\n'+(missingHorseId.map(h=>String(h.name||'馬名不明')+'['+JSON.stringify(horseId(h))+']').join('、')||'なし'));
+        showHeadcountDiagnostic('過去走の頭数取得状況\n出走馬: '+roster.length+'頭 / 過去走データあり: '+roster.filter(h=>(h.history||[]).length).length+'頭\n頭数未取得の馬: '+missingRoster.length+'頭 / 頭数未取得の過去走: '+missingRoster.reduce((n,h)=>n+(h.history||[]).filter(run=>!(Number(run.field_size)>=2&&Number(run.field_size)<=30)).length,0)+'走\n馬IDなし・形式不正: '+missingHorseId.length+'頭\n該当馬：'+(missingHorseId.map(h=>String(h.name||'馬名不明')+'['+JSON.stringify(horseId(h))+']').join('、')||'なし'));
         return;
       }
       // Prefer exact race IDs so older races are not limited to the five-run history response.
