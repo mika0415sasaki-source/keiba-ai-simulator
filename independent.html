@@ -10,7 +10,7 @@
 <title>KEIBA AI 独自分析</title>
 <style>
 html,body{margin:0;min-height:100%;background:#09101d;color:#eef3ff;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif}
-#boot{padding:120px 24px;text-align:center;line-height:1.7;color:#eef3ff}
+#boot{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;background:#09101d;text-align:center;line-height:1.7;color:#eef3ff}
 #boot small{color:#9fb0cf}
 </style>
 </head>
@@ -25,32 +25,25 @@ html,body{margin:0;min-height:100%;background:#09101d;color:#eef3ff;font-family:
   const safeText=s=>String(s??'').replace(/[<>]/g,'');
   const addInline=(code,label)=>{if(!code||!code.trim())return;const s=document.createElement('script');s.textContent=code+'\n//# sourceURL='+String(label||'keiba-inline.js').replace(/\s/g,'_');document.body.appendChild(s)};
   const fetchCode=async(src,ms=7000)=>{const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),ms);try{const r=await fetch(src,{cache:'no-store',signal:ac.signal});if(!r.ok)throw new Error(src+' '+r.status);return await r.text()}catch(e){console.warn('patch skip',src,e);return ''}finally{clearTimeout(timer)}};
-  const showFatal=e=>{document.documentElement.style.backgroundColor='#09101d';document.body.style.backgroundColor='#09101d';document.body.innerHTML='<div id="boot">読み込みに失敗しました。<br>Safariを再読み込みしてください。<br><small>'+safeText(e)+'</small></div>'};
+  const showFatal=e=>{document.documentElement.style.backgroundColor='#09101d';const root=document.getElementById('app-content-root');if(root)root.remove();let boot=document.getElementById('boot');if(!boot){boot=document.createElement('div');boot.id='boot';document.body.appendChild(boot)}boot.innerHTML='読み込みに失敗しました。<br>Safariを再読み込みしてください。<br><small>'+safeText(e)+'</small>'};
   fetch('./v55-parts/part0.txt?v='+BUILD,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('本体 '+r.status);return r.text()}).then(async html=>{
     html=html.replace(/KEIBA AI 独自分析 v\d+/g,'KEIBA AI 独自分析').replace(/KEIBA_AI_Independent_v\d+/g,'KEIBA_AI_Independent_current');
     const parsed=new DOMParser().parseFromString(html,'text/html');
     const baseScripts=[...parsed.querySelectorAll('script')].map(s=>({src:s.getAttribute('src')||'',text:s.textContent||''}));
     parsed.querySelectorAll('script').forEach(s=>s.remove());
-    const savedScrollX=window.scrollX||0,savedScrollY=window.scrollY||0;
-    document.head.innerHTML=parsed.head.innerHTML;
-    document.body.innerHTML=parsed.body.innerHTML;
+    document.title=parsed.title||document.title;
+    parsed.head.querySelectorAll('style,link[rel="stylesheet"]').forEach(node=>document.head.appendChild(node.cloneNode(true)));
     document.documentElement.style.backgroundColor='#09101d';
-    document.body.style.backgroundColor='#09101d';
-    document.body.dataset.appLoading='true';
-    const loadingStyle=document.createElement('style');
-    loadingStyle.textContent='body[data-app-loading="true"]>*:not(#app-loading-overlay){visibility:hidden!important}';
-    document.head.appendChild(loadingStyle);
-    const loadingOverlay=document.createElement('div');
-    loadingOverlay.id='app-loading-overlay';
-    loadingOverlay.textContent='画面を準備しています…';
-    loadingOverlay.style.cssText='position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;background:#09101d;color:#eef3ff;font:14px -apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif;text-align:center';
-    document.body.appendChild(loadingOverlay);
+    const appRoot=document.createElement('div');
+    appRoot.id='app-content-root';
+    appRoot.style.cssText='display:contents;visibility:hidden';
+    while(parsed.body.firstChild)appRoot.appendChild(parsed.body.firstChild);
+    document.body.appendChild(appRoot);
     for(const spec of baseScripts){if(spec.text.trim())addInline(spec.text,'part0-inline.js');else if(spec.src){const code=await fetchCode(spec.src);addInline(code,spec.src)}}
     const codes=await Promise.all(PATCHES.map(src=>fetchCode(src)));codes.forEach((code,i)=>addInline(code,PATCHES[i]));
     document.documentElement.dataset.app='ready';document.documentElement.dataset.build=BUILD;try{dispatchEvent(new Event('keiba-patches-ready'))}catch(_){}
-    document.body.removeAttribute('data-app-loading');
-    loadingOverlay.remove();
-    try{window.scrollTo(savedScrollX,savedScrollY)}catch(_){}
+    appRoot.style.visibility='visible';
+    document.getElementById('boot')?.remove();
   }).catch(showFatal);
 })();
 </script>
