@@ -1621,7 +1621,7 @@
           applyVerifiedHistories();
           clearPreentryOdds();
 
-          renderHorses();
+          // 近走取得直後の中間描画は行わず、現騎手の全履歴を反映した後に一度だけ描画する。
           try{evalAll()}catch(error){console.warn('evaluation',error)}
           // History retrieval changes the horse data after the initial import.
           // Notify the downstream ranking/probability/UI patches so they settle on the new histories.
@@ -1747,6 +1747,16 @@
         body.appendChild(detail);
       }
     }
+    // 取得状況の表示領域は出馬表取込前に用意し、取得完了時に中身だけ更新する。
+    const historyCountAnchor=document.getElementById('histCount');
+    if(historyCountAnchor&&!document.getElementById('jockeyHistCount')){
+      const placeholder=document.createElement('div');
+      placeholder.id='jockeyHistCount';
+      placeholder.style.cssText='margin-top:7px;padding:8px 10px;border:1px solid #33415f;border-radius:9px;font-size:12px;line-height:1.45;color:#b8c4dc;background:rgba(8,15,30,.32)';
+      placeholder.textContent='騎手全履歴：出馬表取り込み後に表示します';
+      historyCountAnchor.insertAdjacentElement('afterend',placeholder);
+    }
+    showHeadcountDiagnostic('出馬表取り込み後に取得状況を更新します。');
     // Recover only missing past-race field sizes; do not re-fetch or redraw all history.
     async function recoverMissingFieldSizes(){
       const roster=Array.isArray(horses)?horses:[];
