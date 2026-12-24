@@ -5,6 +5,7 @@ const cors = {
   "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
 };
+const DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 
@@ -25,10 +26,10 @@ function strip(value: string) {
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/\s+/g, " ").trim().normalize("NFKC");
 }
-async function page(url: string, userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1") {
+async function page(url: string) {
   const response = await fetch(url, {
     headers: {
-      "User-Agent": userAgent,
+      "User-Agent": DESKTOP_UA,
       "Accept-Language": "ja-JP,ja;q=0.9,en;q=0.7"
     },
     redirect: "follow"
@@ -36,115 +37,53 @@ async function page(url: string, userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS
   if (!response.ok) throw new Error("netkeiba取得失敗: " + response.status + " " + url);
   return decode(await response.arrayBuffer());
 }
-
 function rows(html: string) {
   return [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(match => {
     const body = match[1];
     const cells = [...body.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(x => strip(x[1]));
     const links = [...body.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)]
       .map(x => ({ href: x[1], text: strip(x[2]) }));
-    return { cells, links, text: strip(body) };
+    return { cells, links };
   });
 }
-function horseLinkOf(row: any) {
-  return row.links.find((x: any) => /\/horse\/[0-9a-z]{10}\/?(?:[?#]|$)/i.test(x.href) ||
-    /\/horse\/[0-9a-z]{10}\/?/i.test(x.href)) || null;
-}
-function parseTrainingSummary(html: string) {
-  const byId = new Map<string, any>();
-  for (const row of rows(html)) {
-    const horseLink = horseLinkOf(row);
-    if (!horseLink) continue;
-    const id = horseLink.href.match(/\/horse\/([0-9a-z]{10})/i)?.[1]?.toLowerCase();
-    if (!id) continue;
-    const evaluation = row.cells.map((x: string) => x.toUpperCase()).find((x: string) => /^[SABCD]$/.test(x)) || null;
-    const review = row.cells.find((x: string) => /態勢|仕上|動き|気配|順調|目立|手応|余力|良化|平凡|劣る|素軽/.test(x)) || null;
-    byId.set(id, {
-      horse_id: id, horse_name: horseLink.text, records: [],
-      summary: { text: row.text, cells: row.cells, review, evaluation },
-      training_available: true, latest: { review, evaluation, text: row.text, source: "netkeiba-oikiri-summary" }
-    });
-  }
-  return [...byId.values()];
-}
-function parseTraining(html: string) {
-  const byId = new Map<string, any>();
-  let current: any = null;
-  for (const row of rows(html)) {
-    const horseLink = horseLinkOf(row);
-    const primaryHorseRow = /^\d+$/.test(row.cells[0] || "") &&
-      /^\d+$/.test(row.cells[1] || "") && !!horseLink;
-    if (primaryHorseRow) {
-      const id = horseLink.href.match(/\/horse\/([0-9a-z]{10})/i)?.[1]?.toLowerCase();
-      if (!id) { current = null; continue; }
-      current = byId.get(id) || { horse_id: id, horse_name: horseLink.text, records: [], summary: null };
-      const evalValue = row.cells.map((x: string) => x.toUpperCase()).find((x: string) => /^[SABCD]$/.test(x)) || null;
-      current.summary = { text: row.text, cells: row.cells, review: row.cells.find((x: string) => /態勢|仕上|動き|気配|順調|目立|手応|余力|良化/.test(x)) || null, evaluation: evalValue };
-      byId.set(id, current);
-      continue;
-    }
-    if (!current) continue;
-    const date = row.cells.find((x: string) => /^20\d{2}\/\d{1,2}\/\d{1,2}/.test(x)) || null;
-    if (!date) continue;
-    const dateIndex = row.cells.indexOf(date);
-    const cells = row.cells.slice(dateIndex);
-    const evaluation = [...cells].reverse().find((x: string) => /^[SABCD]$/.test(x.toUpperCase()))?.toUpperCase() || null;
-    const effort = cells.find((x: string) => /^(馬也|一杯|強め|末強め|Ｇ強|強|軽め)$/.test(x)) || null;
-    const timeValues = cells.flatMap((x: string) => [...x.matchAll(/\b\d{1,2}\.\d\b/g)].map((m: any) => Number(m[0])));
-    current.records.push({
-      date, course: cells[1] || null, going: cells[2] || null, rider: cells[3] || null,
-      times: timeValues, paired_work: cells.find((x: string) => /併入|先着|遅れ/.test(x)) || null,
-      position: cells.find((x: string) => /^外|^中|^内/.test(x)) || null,
-      effort, review: cells.find((x: string) => /順調|動き|仕上|態勢|気配|余力|手応|良化|平凡|劣る/.test(x)) || null,
-      evaluation, cells, source: "netkeiba-oikiri-intermediate"
-    });
-  }
-  return [...byId.values()].map(entry => ({
-    ...entry, training_available: entry.records.length > 0 || !!entry.summary,
-    latest: entry.records[0] || entry.summary || null
-  }));
-}
 function parseTrainers(html: string) {
-  const out: any[] = [];
+  const byHorse = new Map<string, any>();
   for (const row of rows(html)) {
     const horseLink = row.links.find(x => /\/horse\/[0-9a-z]{10}\/?/i.test(x.href));
     if (!horseLink) continue;
     const horseId = horseLink.href.match(/\/horse\/([0-9a-z]{10})/i)?.[1]?.toLowerCase();
-    if (!horseId) continue;
+    if (!horseId || byHorse.has(horseId)) continue;
     const trainerLink = row.links.find(x => /\/trainer\/(?:result\/(?:recent\/)?)?[0-9]+\/?/i.test(x.href));
     const trainerId = trainerLink?.href.match(/\/trainer\/(?:result\/(?:recent\/)?)?([0-9]+)/i)?.[1] || null;
-    out.push({
+    byHorse.set(horseId, {
       horse_id: horseId,
       horse_name: horseLink.text,
       trainer_id: trainerId,
       trainer_name: trainerLink?.text || null,
       trainer_region: row.cells.find(x => /^(美浦|栗東)/.test(x)) || null,
       source: "netkeiba-shutuba",
-      trainer_available: !!(trainerId || trainerLink?.text)
+      trainer_available: !!(trainerId && trainerLink?.text)
     });
   }
-  return out;
+  return [...byHorse.values()];
 }
 function parseHorseProfileTrainer(html: string) {
-  const profileStart = html.indexOf("生年月日");
-  if (profileStart < 0) return null;
-  const profileContext = html.slice(profileStart, profileStart + 5000);
-  const labelIndex = profileContext.indexOf("調教師");
+  const birthIndex = html.indexOf("生年月日");
+  const searchStart = birthIndex >= 0 ? birthIndex : 0;
+  const labelIndex = html.indexOf("調教師", searchStart);
   if (labelIndex < 0) return null;
-  const context = profileContext.slice(labelIndex);
-  const links = [...context.matchAll(/<a\b[^>]*href=["']([^"']*\/trainer\/(?:result\/(?:recent\/)?)?([0-9]+)\/?[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)];
-  for (const match of links) {
-    const trainerName = strip(match[3]);
-    if (!trainerName || trainerName.length > 30) continue;
-    return {
-      trainer_id: match[2],
-      trainer_name: trainerName,
-      trainer_region: strip(context).match(/(?:美浦|栗東)/)?.[0] || null,
-      trainer_available: true,
-      source: "netkeiba-horse-profile"
-    };
-  }
-  return null;
+  const context = html.slice(labelIndex, labelIndex + 1200);
+  const match = context.match(/<a\b[^>]*href=["']([^"']*\/trainer\/(?:result\/(?:recent\/)?)?([0-9]+)\/?[^"']*)["'][^>]*>([\s\S]*?)<\/a>/i);
+  if (!match) return null;
+  const trainerName = strip(match[3]);
+  if (!trainerName || trainerName.length > 30) return null;
+  return {
+    trainer_id: match[2],
+    trainer_name: trainerName,
+    trainer_region: strip(context).match(/(?:美浦|栗東)/)?.[0] || null,
+    trainer_available: true,
+    source: "netkeiba-horse-profile"
+  };
 }
 function parseTrainerStats(html: string) {
   const all = rows(html);
@@ -191,78 +130,48 @@ Deno.serve(async request => {
     const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
     const raceId = String(body.race_id || url.searchParams.get("race_id") || "").replace(/\D/g, "");
     if (!/^20\d{10}$/.test(raceId)) return json({ error: "race_id不正" }, 422);
-    const [trainingSummaryHtml, trainingDetailHtml, shutubaHtml] = await Promise.all([
-      page("https://race.netkeiba.com/race/oikiri.html?race_id=" + raceId),
-      page("https://race.netkeiba.com/race/oikiri.html?race_id=" + raceId + "&type=1"),
-      page("https://race.netkeiba.com/race/shutuba.html?race_id=" + raceId, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-    ]);
-    const summaryRows = parseTrainingSummary(trainingSummaryHtml);
-    const detailRows = parseTraining(trainingDetailHtml);
-    const trainingMap = new Map<string, any>(summaryRows.map((x: any) => [x.horse_id, x]));
-    for (const detail of detailRows) {
-      const prior = trainingMap.get(detail.horse_id) || {};
-      trainingMap.set(detail.horse_id, {
-        ...prior, ...detail,
-        summary: detail.summary || prior.summary || null,
-        records: detail.records || [],
-        training_available: !!(detail.records?.length || detail.summary || prior.training_available),
-        latest: detail.records?.[0] || detail.summary || prior.latest || null
-      });
-    }
-    const training = [...trainingMap.values()];
+
+    // 調教ページにはアクセスしない。出馬表から調教師を取得し、不足馬だけプロフィールで補完する。
+    const shutubaHtml = await page("https://race.netkeiba.com/race/shutuba.html?race_id=" + raceId);
     const trainers = parseTrainers(shutubaHtml);
     const missingTrainerRows = trainers.filter(x => !x.trainer_available);
-    const trainerProfileFallbackRows = await mapLimited(
-      missingTrainerRows, 2,
-      async horse => {
-        const urls = [
-          "https://db.netkeiba.com/horse/" + horse.horse_id + "/",
-          "https://db.sp.netkeiba.com/horse/" + horse.horse_id + "/"
-        ];
-        for (const url of urls) {
-          try {
-            const html = await page(url);
-            const profileTrainer = parseHorseProfileTrainer(html);
-            if (profileTrainer) return { horse_id: horse.horse_id, horse_name: horse.horse_name, ...profileTrainer };
-          } catch {}
-        }
-        return null;
+    const trainerProfileFallbackRows = await mapLimited(missingTrainerRows, 2, async horse => {
+      const urls = [
+        "https://db.netkeiba.com/horse/" + horse.horse_id + "/",
+        "https://db.sp.netkeiba.com/horse/" + horse.horse_id + "/"
+      ];
+      for (const profileUrl of urls) {
+        try {
+          const html = await page(profileUrl);
+          const profileTrainer = parseHorseProfileTrainer(html);
+          if (profileTrainer) return { horse_id: horse.horse_id, horse_name: horse.horse_name, ...profileTrainer };
+        } catch {}
       }
-    );
+      return null;
+    });
     for (const recovered of trainerProfileFallbackRows.filter(Boolean)) {
       const target = trainers.find(x => x.horse_id === recovered.horse_id);
       if (target) Object.assign(target, recovered);
     }
+
     const trainerIds = [...new Set(trainers.map(x => x.trainer_id).filter(Boolean))];
     const trainerStatsRows = await mapLimited(trainerIds, 4, async id => {
       const html = await page("https://db.netkeiba.com/trainer/result/" + id + "/");
       return { trainer_id: id, ...parseTrainerStats(html), source: "netkeiba-trainer-result" };
     });
     const trainerStats = new Map(trainerStatsRows.filter(Boolean).map(x => [x.trainer_id, x]));
-    const trainerMap = new Map(trainers.map(x => [x.horse_id, {
-      ...x, trainer_stats: x.trainer_id ? trainerStats.get(x.trainer_id) || null : null
-    }]));
-    const merged = training.map(x => ({ ...x, ...(trainerMap.get(x.horse_id) || {}) }));
-    for (const trainer of trainers) {
-      if (!merged.some(x => x.horse_id === trainer.horse_id)) {
-        const trainerData = trainerMap.get(trainer.horse_id) || trainer;
-        merged.push({
-          ...trainerData, records: [], training_available: false
-        });
-      }
-    }
+    const merged = trainers.map(x => ({
+      ...x,
+      trainer_stats: x.trainer_id ? trainerStats.get(x.trainer_id) || null : null
+    }));
+
     return json({
       race_id: raceId,
-      source: "netkeiba",
+      source: "netkeiba-trainer-only",
       fetched_at: new Date().toISOString(),
-      training_page_available: trainingSummaryHtml.length > 1000 || trainingDetailHtml.length > 1000,
-      shutuba_page_available: shutubaHtml.length > 1000,
       count: merged.length,
-      training_count: training.filter(x => x.training_available).length,
-      trainer_count: trainers.filter(x => x.trainer_available).length,
+      trainer_count: merged.filter(x => x.trainer_available).length,
       diagnostics: {
-        summary_horse_rows: summaryRows.length,
-        detail_horse_rows: detailRows.length,
         shutuba_horse_rows: trainers.length,
         shutuba_trainer_links: trainers.filter(x => x.source === "netkeiba-shutuba" && x.trainer_available).length,
         trainer_profile_fallback_requested_count: missingTrainerRows.length,
