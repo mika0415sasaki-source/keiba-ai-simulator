@@ -270,7 +270,7 @@ Deno.serve(async request => {
         summary_horse_rows: summaryRows.length,
         detail_horse_rows: detailRows.length,
         shutuba_horse_rows: trainers.length,
-        shutuba_trainer_links: rows(shutubaHtml).reduce((n, row) => n + row.links.filter(x => /\/trainer\//i.test(x.href)).length, 0),
+        shutuba_trainer_links: trainers.filter(x => x.source === "netkeiba-shutuba" && x.trainer_available).length,
         trainer_profile_fallback_requested_count: missingTrainerRows.length,
         trainer_profile_fallback_resolved_count: trainerProfileFallbackRows.filter(Boolean).length,
         trainer_stats_requested_count: trainerIds.length,
