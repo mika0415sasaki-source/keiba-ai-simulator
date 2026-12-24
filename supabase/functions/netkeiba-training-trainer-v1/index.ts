@@ -130,18 +130,17 @@ function parseTrainers(html: string) {
   return out;
 }
 function parseHorseProfileTrainer(html: string) {
-  for (const label of html.matchAll(/調教師/g)) {
-    const labelIndex = label.index ?? -1;
-    if (labelIndex < 0) continue;
-    const context = html.slice(labelIndex, labelIndex + 1600);
-    const match = context.match(/<a\b[^>]*href=["']([^"']*\/trainer\/(?:result\/(?:recent\/)?)?([0-9]+)\/?[^"']*)["'][^>]*>([\s\S]*?)<\/a>/i);
-    if (!match) continue;
+  const labelIndex = html.indexOf("調教師");
+  if (labelIndex < 0) return null;
+  const context = html.slice(labelIndex, labelIndex + 5000);
+  const links = [...context.matchAll(/<a\\b[^>]*href=["']([^"']*\\/trainer\\/(?:result\\/(?:recent\\/)?)?([0-9]+)\\/?[^"']*)["'][^>]*>([\\s\\S]*?)<\\/a>/gi)];
+  for (const match of links) {
     const trainerName = strip(match[3]);
-    if (!trainerName) continue;
+    if (!trainerName || trainerName.length > 30) continue;
     return {
       trainer_id: match[2],
       trainer_name: trainerName,
-      trainer_region: strip(context).match(/美浦|栗東/)?.[0] || null,
+      trainer_region: strip(context).match(/(?:美浦|栗東)/)?.[0] || null,
       trainer_available: true,
       source: "netkeiba-horse-profile"
     };
@@ -213,19 +212,22 @@ Deno.serve(async request => {
     }
     const training = [...trainingMap.values()];
     const trainers = parseTrainers(shutubaHtml);
-    const trainerLinkMissingDetails = trainers.filter(x => !x.trainer_available).map(x => ({
-      horse_name: x.horse_name, horse_id: x.horse_id,
-      trainer_link_candidates: x.trainer_link_candidates || [],
-      shutuba_row_text: x.shutuba_row_text || "",
-      shutuba_row_cells: x.shutuba_row_cells || [],
-      shutuba_row_links: x.shutuba_row_links || []
-    }));
+    const missingTrainerRows = trainers.filter(x => !x.trainer_available);
     const trainerProfileFallbackRows = await mapLimited(
-      trainers.filter(x => !x.trainer_available), 4,
+      missingTrainerRows, 2,
       async horse => {
-        const html = await page("https://db.netkeiba.com/horse/" + horse.horse_id + "/");
-        const profileTrainer = parseHorseProfileTrainer(html);
-        return profileTrainer ? { horse_id: horse.horse_id, horse_name: horse.horse_name, ...profileTrainer } : null;
+        const urls = [
+          "https://db.netkeiba.com/horse/" + horse.horse_id + "/",
+          "https://db.sp.netkeiba.com/horse/" + horse.horse_id + "/"
+        ];
+        for (const url of urls) {
+          try {
+            const html = await page(url);
+            const profileTrainer = parseHorseProfileTrainer(html);
+            if (profileTrainer) return { horse_id: horse.horse_id, horse_name: horse.horse_name, ...profileTrainer };
+          } catch {}
+        }
+        return null;
       }
     );
     for (const recovered of trainerProfileFallbackRows.filter(Boolean)) {
@@ -265,22 +267,15 @@ Deno.serve(async request => {
         shutuba_html_length: shutubaHtml.length,
         summary_rows: rows(trainingSummaryHtml).length,
         detail_rows: rows(trainingDetailHtml).length,
-        shutuba_rows: rows(shutubaHtml).length,
         summary_horse_rows: summaryRows.length,
         detail_horse_rows: detailRows.length,
         shutuba_horse_rows: trainers.length,
-        shutuba_trainer_links: rows(shutubaHtml).reduce((n, row) => n + row.links.filter(x => /\/trainer\//i.test(x.href)).length, 0),
-        trainer_link_missing_details: trainerLinkMissingDetails,
-        trainer_profile_fallback_requested_count: trainerLinkMissingDetails.length,
+        shutuba_trainer_links: rows(shutubaHtml).reduce((n, row) => n + row.links.filter(x => /\\/trainer\\//i.test(x.href)).length, 0),
+        trainer_profile_fallback_requested_count: missingTrainerRows.length,
         trainer_profile_fallback_resolved_count: trainerProfileFallbackRows.filter(Boolean).length,
-        trainer_profile_fallback_unresolved_horses: trainerProfileFallbackRows.map((x, i) => x ? null : trainerLinkMissingDetails[i]?.horse_name || null).filter(Boolean),
         trainer_stats_requested_count: trainerIds.length,
         trainer_stats_fetched_count: trainerStatsRows.filter(Boolean).length,
-        trainer_stats_parsed_count: trainerStatsRows.filter(x => x?.available === true).length,
-        trainer_stats_failed_count: trainerIds.length - trainerStatsRows.filter(Boolean).length,
-        trainer_stats_unparsed_count: trainerStatsRows.filter(x => !!x && x.available !== true).length,
-        summary_preview: strip(trainingSummaryHtml).slice(0, 180),
-        shutuba_preview: strip(shutubaHtml).slice(0, 180)
+        trainer_stats_parsed_count: trainerStatsRows.filter(x => x?.available === true).length
       },
       horses: merged
     });
