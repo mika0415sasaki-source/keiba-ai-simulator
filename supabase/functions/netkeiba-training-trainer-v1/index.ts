@@ -130,20 +130,23 @@ function parseTrainers(html: string) {
   return out;
 }
 function parseHorseProfileTrainer(html: string) {
-  const labelIndex = html.search(/調教師/);
-  if (labelIndex < 0) return null;
-  const context = html.slice(labelIndex, labelIndex + 2400);
-  const match = context.match(/<a\b[^>]*href=["']([^"']*\/trainer\/(?:result\/(?:recent\/)?)?([0-9]+)\/?[^"']*)["'][^>]*>([\s\S]*?)<\/a>/i);
-  if (!match) return null;
-  const trainerName = strip(match[3]);
-  if (!trainerName) return null;
-  return {
-    trainer_id: match[2],
-    trainer_name: trainerName,
-    trainer_region: strip(context).match(/美浦|栗東/)?.[0] || null,
-    trainer_available: true,
-    source: "netkeiba-horse-profile"
-  };
+  for (const label of html.matchAll(/調教師/g)) {
+    const labelIndex = label.index ?? -1;
+    if (labelIndex < 0) continue;
+    const context = html.slice(labelIndex, labelIndex + 1600);
+    const match = context.match(/<a\b[^>]*href=["']([^"']*\/trainer\/(?:result\/(?:recent\/)?)?([0-9]+)\/?[^"']*)["'][^>]*>([\s\S]*?)<\/a>/i);
+    if (!match) continue;
+    const trainerName = strip(match[3]);
+    if (!trainerName) continue;
+    return {
+      trainer_id: match[2],
+      trainer_name: trainerName,
+      trainer_region: strip(context).match(/美浦|栗東/)?.[0] || null,
+      trainer_available: true,
+      source: "netkeiba-horse-profile"
+    };
+  }
+  return null;
 }
 function parseTrainerStats(html: string) {
   const all = rows(html);
