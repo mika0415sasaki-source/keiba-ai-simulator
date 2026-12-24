@@ -126,9 +126,12 @@ function parseTrainers(html: string) {
   return out;
 }
 function parseHorseProfileTrainer(html: string) {
-  const labelIndex = html.indexOf("調教師");
+  const profileStart = html.indexOf("生年月日");
+  if (profileStart < 0) return null;
+  const profileContext = html.slice(profileStart, profileStart + 5000);
+  const labelIndex = profileContext.indexOf("調教師");
   if (labelIndex < 0) return null;
-  const context = html.slice(labelIndex, labelIndex + 5000);
+  const context = profileContext.slice(labelIndex);
   const links = [...context.matchAll(/<a\b[^>]*href=["']([^"']*\/trainer\/(?:result\/(?:recent\/)?)?([0-9]+)\/?[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)];
   for (const match of links) {
     const trainerName = strip(match[3]);
