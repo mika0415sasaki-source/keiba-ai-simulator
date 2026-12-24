@@ -270,7 +270,7 @@ Deno.serve(async request => {
         trainer_link_missing_details: trainerLinkMissingDetails,
         trainer_profile_fallback_requested_count: trainerLinkMissingDetails.length,
         trainer_profile_fallback_resolved_count: trainerProfileFallbackRows.filter(Boolean).length,
-        trainer_profile_fallback_unresolved_horses: trainerProfileFallbackRows.map((x, i) => x ? null : trainers.filter(h => !h.trainer_available)[i]?.horse_name || null).filter(Boolean),
+        trainer_profile_fallback_unresolved_horses: trainerProfileFallbackRows.map((x, i) => x ? null : trainerLinkMissingDetails[i]?.horse_name || null).filter(Boolean),
         trainer_stats_requested_count: trainerIds.length,
         trainer_stats_fetched_count: trainerStatsRows.filter(Boolean).length,
         trainer_stats_parsed_count: trainerStatsRows.filter(x => x?.available === true).length,
