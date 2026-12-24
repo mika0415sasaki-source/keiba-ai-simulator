@@ -43,7 +43,7 @@ function rows(html: string) {
     const cells = [...body.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(x => strip(x[1]));
     const links = [...body.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)]
       .map(x => ({ href: x[1], text: strip(x[2]) }));
-    return { body, cells, links, text: strip(body) };
+    return { cells, links, text: strip(body) };
   });
 }
 function horseLinkOf(row: any) {
@@ -119,10 +119,6 @@ function parseTrainers(html: string) {
       trainer_id: trainerId,
       trainer_name: trainerLink?.text || null,
       trainer_region: row.cells.find(x => /^(美浦|栗東)/.test(x)) || null,
-      trainer_link_candidates: row.links.filter(x => /trainer/i.test(x.href)).map(x => ({ href: x.href, text: x.text })),
-      shutuba_row_text: row.text,
-      shutuba_row_cells: row.cells,
-      shutuba_row_links: row.links.map(x => ({ href: x.href, text: x.text })),
       source: "netkeiba-shutuba",
       trainer_available: !!(trainerId || trainerLink?.text)
     });
@@ -262,11 +258,6 @@ Deno.serve(async request => {
       training_count: training.filter(x => x.training_available).length,
       trainer_count: trainers.filter(x => x.trainer_available).length,
       diagnostics: {
-        summary_html_length: trainingSummaryHtml.length,
-        detail_html_length: trainingDetailHtml.length,
-        shutuba_html_length: shutubaHtml.length,
-        summary_rows: rows(trainingSummaryHtml).length,
-        detail_rows: rows(trainingDetailHtml).length,
         summary_horse_rows: summaryRows.length,
         detail_horse_rows: detailRows.length,
         shutuba_horse_rows: trainers.length,
