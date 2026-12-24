@@ -101,7 +101,25 @@
     const mySeq=++state.seq;state.importing=true;state.importController=new AbortController();if(btn){btn.disabled=false;btn.textContent='取得中（押すと中断）'};setStatus('raceStatus','出走馬を取得しています。');
     try{
       let j=null;if(isNk(url))j=await fetchJson(NK_RACE_ENDPOINT,{url},state.importController,9000);else{try{j=await fetchJson(JRA_ENDPOINT,{url},state.importController,6500)}catch(e){if(state.importController.signal.aborted)throw e}if(!j||!Array.isArray(j.horses)||j.horses.length<2)j=await fetchJson(NK_RACE_ENDPOINT,{url:`https://race.netkeiba.com/race/shutuba.html?race_id=${rid}`},state.importController,9000)}
-      if(mySeq!==state.seq)return;applyRace(j,url,rid);await hydrateMemory();\n      // v296がpart0の取込ハンドラを置き換えるため、追加データ取得もこの経路で実行する。\n      let trainingCount=0,trainerCount=0;try{if(typeof loadTrainingTrainerData==='function'){await loadTrainingTrainerData();trainingCount=horses.filter(h=>h.training_status==='available').length;trainerCount=horses.filter(h=>h.trainer_status==='available').length;if(typeof renderHorses==='function')renderHorses();}else{console.warn('training/trainer loader unavailable')}}catch(e){console.warn('training/trainer acquisition skipped',e)}\n      window.__trainingTrainerSummary=`調教 ${trainingCount}/${horses.length}頭・調教師 ${trainerCount}/${horses.length}頭取得`;
+      if(mySeq!==state.seq)return;applyRace(j,url,rid);await hydrateMemory();
+      // 調教師情報のみ取得する。調教ページ取得は行わない。
+      try{
+        if(typeof loadTrainerData==='function'){
+          await loadTrainerData();
+          if(mySeq!==state.seq)return;
+          for(const card of document.querySelectorAll('#horses .card')){
+            const horse=horses.find(h=>String(h.name||'')===String(card.dataset.horseName||''));
+            const line=card.querySelector('[data-trainer-info]');
+            if(!horse||!line)continue;
+            const stats=horse.trainer_stats?.current_year||horse.trainer_stats?.career||null;
+            line.textContent=[
+              horse.trainer_name?('調教師：'+horse.trainer_name):'調教師 未取得',
+              stats?.win_rate!=null?('勝率 '+stats.win_rate+'%'):'',
+              stats?.place_rate!=null?('複勝率 '+stats.place_rate+'%'):''
+            ].filter(Boolean).join(' / ');
+          }
+        }
+      }catch(e){console.warn('trainer acquisition skipped',e)}
       setStatus('raceStatus',`${horses.length}頭の出馬表を取得しました。\\n血統を保存データから補完しています。脚質・ペースは過去走取得後に判定します。`);
     }catch(e){if(mySeq===state.seq)setStatus('raceStatus',e?.message||String(e),true)}finally{if(mySeq===state.seq){state.importing=false;state.importController=null;if(btn){btn.disabled=false;btn.textContent='出馬表取込'}}}
   }
