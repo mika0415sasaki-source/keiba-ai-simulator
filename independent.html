@@ -34,7 +34,7 @@ html,body{margin:0;min-height:100%;background:#09101d;color:#eef3ff;font-family:
     document.head.innerHTML=parsed.head.innerHTML;document.body.innerHTML=parsed.body.innerHTML;document.documentElement.style.backgroundColor='#09101d';document.body.style.backgroundColor='#09101d';try{scrollTo(0,0)}catch(_){} 
     for(const spec of baseScripts){if(spec.text.trim())addInline(spec.text,'part0-inline.js');else if(spec.src){const code=await fetchCode(spec.src);addInline(code,spec.src)}}
     const codes=await Promise.all(PATCHES.map(src=>fetchCode(src)));codes.forEach((code,i)=>addInline(code,PATCHES[i]));
-    document.documentElement.dataset.app='ready';document.documentElement.dataset.build=BUILD;try{dispatchEvent(new Event('keiba-patches-ready'))}catch(_){}
+    document.documentElement.dataset.app='ready';document.documentElement.dataset.build=BUILD;try{dispatchEvent(new Event('keiba-patches-ready'))}catch(_){}showAuthStatus(window.__keibaAuthEmail||'');
   }).catch(showFatal);
   const AUTH_URL='https://qhzccahbevnqaoxdfnbx.supabase.co';
   const AUTH_KEY='sb_publishable_i_5mqOMlvWvUI99_8gjdYw_g5TaSwrm';
@@ -62,7 +62,7 @@ html,body{margin:0;min-height:100%;background:#09101d;color:#eef3ff;font-family:
         const {data,error}=await window.__keibaSupabase.auth.signInWithPassword({email,password});
         if(error)throw error;
         if(!data?.session?.access_token)throw new Error('ログインセッションを取得できませんでした');
-        wrap.remove();showAuthStatus(data.user?.email||email);startApp();
+        wrap.remove();window.__keibaAuthEmail=data.user?.email||email;startApp();
       }catch(err){msg.textContent=err?.message||'ログインできませんでした';btn.disabled=false;btn.textContent='ログイン'}
     });
   };
@@ -93,7 +93,7 @@ html,body{margin:0;min-height:100%;background:#09101d;color:#eef3ff;font-family:
     const {data,error}=await window.__keibaSupabase.auth.getSession();
     if(error)throw error;
     if(data?.session?.access_token){
-      showAuthStatus(data.session.user?.email||'');
+      window.__keibaAuthEmail=data.session.user?.email||'';
       startApp();
     }else showAuthGate();
   };
