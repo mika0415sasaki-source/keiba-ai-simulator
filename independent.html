@@ -26,7 +26,7 @@ html,body{margin:0;min-height:100%;background:#09101d;color:#eef3ff;font-family:
   const addInline=(code,label)=>{if(!code||!code.trim())return;const s=document.createElement('script');s.textContent=code+'\n//# sourceURL='+String(label||'keiba-inline.js').replace(/\s/g,'_');document.body.appendChild(s)};
   const fetchCode=async(src,ms=7000)=>{const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),ms);try{const r=await fetch(src,{cache:'no-store',signal:ac.signal});if(!r.ok)throw new Error(src+' '+r.status);return await r.text()}catch(e){console.warn('patch skip',src,e);return ''}finally{clearTimeout(timer)}};
   const showFatal=e=>{document.documentElement.style.backgroundColor='#09101d';document.body.style.backgroundColor='#09101d';document.body.innerHTML='<div id="boot">読み込みに失敗しました。<br>Safariを再読み込みしてください。<br><small>'+safeText(e)+'</small></div>'};
-  fetch('./v55-parts/part0.txt?v='+BUILD,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('本体 '+r.status);return r.text()}).then(async html=>{
+  const startApp=()=>fetch('./v55-parts/part0.txt?v='+BUILD,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('本体 '+r.status);return r.text()}).then(async html=>{
     html=html.replace(/KEIBA AI 独自分析 v\d+/g,'KEIBA AI 独自分析').replace(/KEIBA_AI_Independent_v\d+/g,'KEIBA_AI_Independent_current');
     const parsed=new DOMParser().parseFromString(html,'text/html');
     const baseScripts=[...parsed.querySelectorAll('script')].map(s=>({src:s.getAttribute('src')||'',text:s.textContent||''}));
@@ -36,6 +36,68 @@ html,body{margin:0;min-height:100%;background:#09101d;color:#eef3ff;font-family:
     const codes=await Promise.all(PATCHES.map(src=>fetchCode(src)));codes.forEach((code,i)=>addInline(code,PATCHES[i]));
     document.documentElement.dataset.app='ready';document.documentElement.dataset.build=BUILD;try{dispatchEvent(new Event('keiba-patches-ready'))}catch(_){}
   }).catch(showFatal);
+  const AUTH_URL='https://qhzccahbevnqaoxdfnbx.supabase.co';
+  const AUTH_KEY='sb_publishable_i_5mqOMlvWvUI99_8gjdYw_g5TaSwrm';
+  const AUTH_SDK='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.min.js';
+  const loadAuthSdk=()=>new Promise((resolve,reject)=>{
+    if(window.supabase?.createClient){resolve();return}
+    const script=document.createElement('script');script.src=AUTH_SDK;script.async=true;
+    script.onload=()=>window.supabase?.createClient?resolve():reject(new Error('認証ライブラリを読み込めません'));
+    script.onerror=()=>reject(new Error('認証ライブラリの読み込みに失敗しました'));
+    document.head.appendChild(script);
+  });
+  const showAuthGate=(message='')=>{
+    document.getElementById('keiba-auth-gate')?.remove();
+    const wrap=document.createElement('div');wrap.id='keiba-auth-gate';
+    wrap.style.cssText='position:fixed;inset:0;z-index:2147483000;background:#09101d;color:#eef3ff;display:grid;place-items:center;padding:22px;font-family:-apple-system,BlinkMacSystemFont,sans-serif';
+    wrap.innerHTML='<form id="keiba-auth-form" style="width:min(100%,390px);background:#111d30;border:1px solid #33445f;border-radius:18px;padding:24px;box-sizing:border-box"><div style="font-size:22px;font-weight:700;margin-bottom:8px">KEIBA AI ログイン</div><div style="color:#aab9d2;font-size:14px;line-height:1.65;margin-bottom:20px">登録済みのメールアドレスとパスワードを入力してください。</div><label style="display:block;font-size:13px;margin:12px 0 6px">メールアドレス</label><input id="keiba-auth-email" type="email" autocomplete="username" required style="width:100%;box-sizing:border-box;padding:13px;border-radius:9px;border:1px solid #50617a;background:#09101d;color:#fff;font-size:16px"><label style="display:block;font-size:13px;margin:14px 0 6px">パスワード</label><input id="keiba-auth-password" type="password" autocomplete="current-password" required style="width:100%;box-sizing:border-box;padding:13px;border-radius:9px;border:1px solid #50617a;background:#09101d;color:#fff;font-size:16px"><button id="keiba-auth-submit" type="submit" style="width:100%;margin-top:20px;padding:14px;border:0;border-radius:10px;background:#2d70c9;color:white;font-size:16px;font-weight:700">ログイン</button><div id="keiba-auth-message" role="status" style="min-height:42px;margin-top:14px;color:#f4c779;font-size:13px;line-height:1.6"></div><div style="color:#8798b4;font-size:12px;line-height:1.6">アカウント作成は管理者側で行います。ログイン情報はこの端末のSafariに保存され、パスワード自体は保存しません。</div></form>';
+    document.body.appendChild(wrap);
+    const msg=wrap.querySelector('#keiba-auth-message');if(message)msg.textContent=message;
+    wrap.querySelector('#keiba-auth-form').addEventListener('submit',async e=>{
+      e.preventDefault();
+      const btn=wrap.querySelector('#keiba-auth-submit');btn.disabled=true;btn.textContent='確認中…';msg.textContent='';
+      try{
+        const email=wrap.querySelector('#keiba-auth-email').value.trim();
+        const password=wrap.querySelector('#keiba-auth-password').value;
+        const {data,error}=await window.__keibaSupabase.auth.signInWithPassword({email,password});
+        if(error)throw error;
+        if(!data?.session?.access_token)throw new Error('ログインセッションを取得できませんでした');
+        wrap.remove();showAuthStatus(data.user?.email||email);startApp();
+      }catch(err){msg.textContent=err?.message||'ログインできませんでした';btn.disabled=false;btn.textContent='ログイン'}
+    });
+  };
+  const showAuthStatus=email=>{
+    document.getElementById('keiba-auth-status')?.remove();
+    const el=document.createElement('div');el.id='keiba-auth-status';
+    el.style.cssText='position:fixed;right:8px;top:8px;z-index:2147482000;background:#13233a;border:1px solid #405673;border-radius:20px;padding:6px 9px;color:#dce8fa;font:12px -apple-system,BlinkMacSystemFont,sans-serif;display:flex;gap:8px;align-items:center;max-width:90vw';
+    const label=document.createElement('span');label.textContent='ログイン中';label.title=email||'';
+    const btn=document.createElement('button');btn.type='button';btn.textContent='ログアウト';btn.style.cssText='border:0;border-radius:14px;padding:5px 9px;background:#334b6b;color:white;font-size:12px';
+    btn.addEventListener('click',async()=>{btn.disabled=true;await window.__keibaSupabase.auth.signOut();location.reload()});
+    el.append(label,btn);document.body.appendChild(el);
+  };
+  const initAuth=async()=>{
+    await loadAuthSdk();
+    window.__keibaSupabase=window.supabase.createClient(AUTH_URL,AUTH_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'keiba-ai-simulator-auth-v1'}});
+    const nativeFetch=window.fetch.bind(window);
+    window.fetch=async(input,init={})=>{
+      const rawUrl=typeof input==='string'?input:(input?.url||'');
+      if(rawUrl.startsWith(AUTH_URL+'/functions/v1/')){
+        const {data}=await window.__keibaSupabase.auth.getSession();
+        const headers=new Headers(init.headers||(input instanceof Request?input.headers:undefined));
+        headers.set('apikey',AUTH_KEY);
+        if(data?.session?.access_token)headers.set('Authorization','Bearer '+data.session.access_token);
+        init={...init,headers};
+      }
+      return nativeFetch(input,init);
+    };
+    const {data,error}=await window.__keibaSupabase.auth.getSession();
+    if(error)throw error;
+    if(data?.session?.access_token){
+      showAuthStatus(data.session.user?.email||'');
+      startApp();
+    }else showAuthGate();
+  };
+  initAuth().catch(showFatal);
 })();
 </script>
 </body>
