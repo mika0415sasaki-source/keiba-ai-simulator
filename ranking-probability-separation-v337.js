@@ -144,20 +144,20 @@
   }
 
   function conditionSurface(value){
-    const s=String(value||'').normalize('NFKC').replace(/[\\s　]+/g,'');
+    const s=String(value||'').normalize('NFKC').replace(/[\s　]+/g,'');
     if(/ダート|DIRT/i.test(s))return 'ダート';
     if(/芝|TURF/i.test(s))return '芝';
     return '';
   }
   function conditionCourse(value){
-    return String(value||'').normalize('NFKC').replace(/競馬場/g,'').replace(/[\\s　]+/g,'');
+    return String(value||'').normalize('NFKC').replace(/競馬場/g,'').replace(/[\s　]+/g,'');
   }
   function conditionRaceKey(row){
-    const id=String(row?.race_id||row?.raceId||row?.race_key||'').replace(/\\D/g,'');
-    if(/^20\\d{10}$/.test(id))return 'id|'+id;
-    const date=String(row?.date||row?.race_date||row?.raceDate||'').replace(/\\D/g,'');
+    const id=String(row?.race_id||row?.raceId||row?.race_key||'').replace(/\D/g,'');
+    if(/^20\d{10}$/.test(id))return 'id|'+id;
+    const date=String(row?.date||row?.race_date||row?.raceDate||'').replace(/\D/g,'');
     const course=conditionCourse(row?.course||row?.venue||row?.course_name||row?.track);
-    const name=String(row?.race_name||row?.raceName||row?.title||'').normalize('NFKC').replace(/[\\s　]+/g,'');
+    const name=String(row?.race_name||row?.raceName||row?.title||'').normalize('NFKC').replace(/[\s　]+/g,'');
     return date&&course&&name?[date,course,name].join('|'):'';
   }
   function conditionMemoryProfile(h,recentRows=[]){
