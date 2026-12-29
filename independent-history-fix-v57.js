@@ -1116,6 +1116,7 @@
       const targetVenue=document.getElementById('venue')?.value||'';
       const targetDistance=+(document.getElementById('distance')?.value||0);
       const targetGoing=document.getElementById('going')?.value||'';
+      const targetSurface=String(document.getElementById('surface')?.value||'芝');
       let formN=0,formD=0,distN=0,distD=0,courseN=0,courseD=0,goingN=0,goingD=0,closingN=0,closingD=0;
       let courseExact=0,courseSimilar=0;
       hist.forEach((run,index)=>{
@@ -1127,11 +1128,11 @@
           : null;
         if(performance!==null){
           formN+=performance*weight;formD+=weight;
-          if(Number.isFinite(+run.distance)){
+          if(run.surface===targetSurface&&Number.isFinite(+run.distance)){
             const proximity=Math.max(.15,1-Math.abs(+run.distance-targetDistance)/800);
             distN+=performance*weight*proximity;distD+=weight*proximity;
           }
-          if(run.venue&&(!run.surface||run.surface===(document.getElementById('surface')?.value||'芝'))){
+          if(run.surface===targetSurface&&run.venue){
             const similarity=courseSimilarity(targetVenue,run.venue);
             const distanceFit=Number.isFinite(+run.distance)?Math.max(.25,1-Math.abs(+run.distance-targetDistance)/800):.5;
             if(similarity){
@@ -1140,7 +1141,7 @@
               if(similarity===1)courseExact++;else courseSimilar++;
             }
           }
-          if(run.going&&run.going===targetGoing){goingN+=performance*weight;goingD+=weight}
+          if(run.surface===targetSurface&&run.going&&run.going===targetGoing){goingN+=performance*weight;goingD+=weight}
         }
         const last3f=validLast3f(run.last3f);
         if(last3f!==undefined){
@@ -1493,6 +1494,8 @@
               :(horses||[]).find(h=>Number.isFinite(+e?.no)&&+h?.no===+e?.no);
             const recent=source?.histScores;
             if(!recent?.available)continue;
+            // 1着率専用の再計算で使う元のAI評価軸を保存する。AI順位・score自体は変更しない。
+            e.aiSourceMetricsV57={speed:Number(e.speed),last3f:Number(e.last3f),distance:Number(e.distance),course:Number(e.course)};
             e.speed=+recent.speed;
             e.form=+recent.form;
             e.last3f=+recent.last3f;
