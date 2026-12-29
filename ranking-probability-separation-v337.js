@@ -191,7 +191,7 @@
     };
     const course=stat(targetVenue?rows.filter(x=>conditionCourse(x?.course)===targetVenue):[]);
     const going=stat(targetGoing?rows.filter(x=>String(x?.going||'').normalize('NFKC').trim()===targetGoing):[]);
-    const distance=stat(targetDistance>0?rows.filter(x=>bucket(Number(x?.distance)||0)===bucket(targetDistance)):[]);
+    const distance=stat(targetDistance>0?rows.filter(x=>Number(x?.distance)>0&&bucket(Number(x.distance))===bucket(targetDistance)):[]);
     const count=new Set([...course.rows,...going.rows,...distance.rows]).size;
     const bonus=clamp(course.bonus*.40+going.bonus*.25+distance.bonus*.35,-3,3);
     return {bonus,score:65+bonus*5,count,courseCount:course.rows.length,goingCount:going.rows.length,distanceCount:distance.rows.length};
@@ -241,8 +241,8 @@
       if(pace==='ハイ')paceAdj=style==='差'||style==='追'?4:style==='逃'?-3:0;
       if(pace==='スロー')paceAdj=style==='逃'||style==='先'?3:style==='追'?-2:0;
       // 馬場適性は v341 が芝/ダート別・馬場の近さ別に評価し、
-      // scoreLocalHistory のコース/距離へ反映済み。ここで完全一致の
-      // 馬場補正を重ねると二重評価になるため、追加補正は行わない。
+      // 馬場補正は winProbabilityBase 内で同surfaceの履歴だけを使って再計算する。
+      // ここでは重ねず、既存の70:30配分・騎手補正だけを維持する。
       const goingAdj=0;
       let jockeyAdj=0;
       const jockey=fullHistoryJockeyScore(src);
