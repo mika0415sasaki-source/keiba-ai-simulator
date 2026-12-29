@@ -152,6 +152,10 @@
   function conditionCourse(value){
     return String(value||'').normalize('NFKC').replace(/競馬場/g,'').replace(/[\s　]+/g,'');
   }
+  function conditionDistanceBucket(distance){
+    const d=Number(distance)||0;
+    return d<=1400?'短距離':d<=1800?'マイル中距離':d<=2200?'中距離':'長距離';
+  }
   function conditionRaceKey(row){
     const id=String(row?.race_id||row?.raceId||row?.race_key||'').replace(/\D/g,'');
     if(/^20\d{10}$/.test(id))return 'id|'+id;
@@ -168,7 +172,6 @@
     const targetVenue=conditionCourse(document.getElementById('venue')?.value||'');
     const targetGoing=String(document.getElementById('going')?.value||'').normalize('NFKC').trim();
     const targetDistance=Number(document.getElementById('distance')?.value||0);
-    const bucket=d=>d<=1400?'短距離':d<=1800?'マイル中距離':d<=2200?'中距離':'長距離';
     const recentKeys=new Set((Array.isArray(recentRows)?recentRows:[]).map(conditionRaceKey).filter(Boolean));
     const seen=new Set();
     const rows=learned.filter(x=>{
@@ -191,7 +194,7 @@
     };
     const course=stat(targetVenue?rows.filter(x=>conditionCourse(x?.course)===targetVenue):[]);
     const going=stat(targetGoing?rows.filter(x=>String(x?.going||'').normalize('NFKC').trim()===targetGoing):[]);
-    const distance=stat(targetDistance>0?rows.filter(x=>Number(x?.distance)>0&&bucket(Number(x.distance))===bucket(targetDistance)):[]);
+    const distance=stat(targetDistance>0?rows.filter(x=>Number(x?.distance)>0&&conditionDistanceBucket(x.distance)===conditionDistanceBucket(targetDistance)):[]);
     const count=new Set([...course.rows,...going.rows,...distance.rows]).size;
     const bonus=clamp(course.bonus*.40+going.bonus*.25+distance.bonus*.35,-3,3);
     return {bonus,score:65+bonus*5,count,courseCount:course.rows.length,goingCount:going.rows.length,distanceCount:distance.rows.length};
@@ -201,17 +204,23 @@
     const targetSurface=conditionSurface(document.getElementById('surface')?.value||'');
     const sameSurfaceRows=rawRows.filter(r=>conditionSurface(r?.surface)===targetSurface);
     const memory=conditionMemoryProfile(src,rawRows);
-    let sc=null;
+    let sc=null,distanceSc=null;
     if(sameSurfaceRows.length&&typeof scoreLocalHistory==='function'){
       try{sc=scoreLocalHistory(sameSurfaceRows)}catch(_){}
     }
+    const targetDistance=Number(document.getElementById('distance')?.value||0);
+    const sameSurfaceDistanceRows=sameSurfaceRows.filter(r=>Number(r?.distance)>0&&conditionDistanceBucket(r.distance)===conditionDistanceBucket(targetDistance));
+    if(sameSurfaceDistanceRows.length&&typeof scoreLocalHistory==='function'){
+      try{distanceSc=scoreLocalHistory(sameSurfaceDistanceRows)}catch(_){}
+    }
+    const hasDistanceLast3f=sameSurfaceDistanceRows.some(r=>Number.isFinite(Number(r?.last3f))&&Number(r.last3f)>=20&&Number(r.last3f)<=60);
     const original=h?.aiSourceMetricsV57||{};
-    const metrics=sc?.available?sc:original;
+    const metrics=sc?.available?{...sc,last3f:hasDistanceLast3f?Number(distanceSc?.last3f):null}:original;
     const useConditionMetrics=!!sc?.available;
     const w=typeof weights==='object'&&weights?weights:{};
     const factors=[
       {value:Number(metrics?.speed),weight:Number(w.speed)},
-      {value:Number(metrics?.last3f),weight:Number(w.last3f)},
+      {value:useConditionMetrics&&hasDistanceLast3f?Number(metrics?.last3f):NaN,weight:Number(w.last3f)},
       {value:Number(h?.blood),weight:Number(w.blood)},
       {value:Number(h?.trainer),weight:Number(w.trainer)},
       {value:Number(h?.condition),weight:Number(w.condition)}
