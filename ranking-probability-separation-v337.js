@@ -143,6 +143,94 @@
     return units.map(u=>tenth(u/10));
   }
 
+  function conditionSurface(value){
+    const s=String(value||'').normalize('NFKC').replace(/[\\s　]+/g,'');
+    if(/ダート|DIRT/i.test(s))return 'ダート';
+    if(/芝|TURF/i.test(s))return '芝';
+    return '';
+  }
+  function conditionCourse(value){
+    return String(value||'').normalize('NFKC').replace(/競馬場/g,'').replace(/[\\s　]+/g,'');
+  }
+  function conditionRaceKey(row){
+    const id=String(row?.race_id||row?.raceId||row?.race_key||'').replace(/\\D/g,'');
+    if(/^20\\d{10}$/.test(id))return 'id|'+id;
+    const date=String(row?.date||row?.race_date||row?.raceDate||'').replace(/\\D/g,'');
+    const course=conditionCourse(row?.course||row?.venue||row?.course_name||row?.track);
+    const name=String(row?.race_name||row?.raceName||row?.title||'').normalize('NFKC').replace(/[\\s　]+/g,'');
+    return date&&course&&name?[date,course,name].join('|'):'';
+  }
+  function conditionMemoryProfile(h,recentRows=[]){
+    const src=horseSource(h);
+    const memory=src?.legacyMemory||h?.legacyMemory;
+    const learned=Array.isArray(memory?.learnedResults)?memory.learnedResults:[];
+    const targetSurface=conditionSurface(document.getElementById('surface')?.value||'');
+    const targetVenue=conditionCourse(document.getElementById('venue')?.value||'');
+    const targetGoing=String(document.getElementById('going')?.value||'').normalize('NFKC').trim();
+    const targetDistance=Number(document.getElementById('distance')?.value||0);
+    const bucket=d=>d<=1400?'短距離':d<=1800?'マイル中距離':d<=2200?'中距離':'長距離';
+    const recentKeys=new Set((Array.isArray(recentRows)?recentRows:[]).map(conditionRaceKey).filter(Boolean));
+    const seen=new Set();
+    const rows=learned.filter(x=>{
+      if(conditionSurface(x?.surface)!==targetSurface)return false;
+      const pos=Number(x?.pos??x?.rank);
+      if(!Number.isFinite(pos)||pos<=0)return false;
+      const key=conditionRaceKey(x);
+      if(key&&(recentKeys.has(key)||seen.has(key)))return false;
+      if(key)seen.add(key);
+      return true;
+    });
+    const stat=list=>{
+      const positions=list.map(x=>Number(x?.pos??x?.rank)).filter(x=>Number.isFinite(x)&&x>0);
+      if(!positions.length)return {bonus:0,rows:[]};
+      const avg=positions.reduce((a,b)=>a+b,0)/positions.length;
+      const top=positions.filter(x=>x<=3).length/positions.length;
+      let bonus=avg<=3?2.5:avg>=8?-1.5:0;
+      if(top>=.5)bonus+=1.5;
+      return {bonus:bonus*(positions.length/(positions.length+4)),rows:list};
+    };
+    const course=stat(targetVenue?rows.filter(x=>conditionCourse(x?.course)===targetVenue):[]);
+    const going=stat(targetGoing?rows.filter(x=>String(x?.going||'').normalize('NFKC').trim()===targetGoing):[]);
+    const distance=stat(targetDistance>0?rows.filter(x=>bucket(Number(x?.distance)||0)===bucket(targetDistance)):[]);
+    const count=new Set([...course.rows,...going.rows,...distance.rows]).size;
+    const bonus=clamp(course.bonus*.40+going.bonus*.25+distance.bonus*.35,-3,3);
+    return {bonus,score:65+bonus*5,count,courseCount:course.rows.length,goingCount:going.rows.length,distanceCount:distance.rows.length};
+  }
+  function winProbabilityBase(h,src,paceAdj){
+    const rawRows=Array.isArray(src?.histScores?.rows)?src.histScores.rows:(Array.isArray(src?.history)&&src.history.length?src.history:(Array.isArray(src?.jra_history)?src.jra_history:[]));
+    const targetSurface=conditionSurface(document.getElementById('surface')?.value||'');
+    const sameSurfaceRows=rawRows.filter(r=>conditionSurface(r?.surface)===targetSurface);
+    const memory=conditionMemoryProfile(src,rawRows);
+    let sc=null;
+    if(sameSurfaceRows.length&&typeof scoreLocalHistory==='function'){
+      try{sc=scoreLocalHistory(sameSurfaceRows)}catch(_){}
+    }
+    const original=h?.aiSourceMetricsV57||{};
+    const metrics=sc?.available?sc:original;
+    const useConditionMetrics=!!sc?.available;
+    const w=typeof weights==='object'&&weights?weights:{};
+    const factors=[
+      {value:Number(metrics?.speed),weight:Number(w.speed)},
+      {value:Number(metrics?.last3f),weight:Number(w.last3f)},
+      {value:Number(h?.blood),weight:Number(w.blood)},
+      {value:Number(h?.trainer),weight:Number(w.trainer)},
+      {value:Number(h?.condition),weight:Number(w.condition)}
+    ];
+    if(useConditionMetrics){
+      factors.push({value:Number(metrics?.course),weight:Number(w.course)});
+      factors.push({value:Number(metrics?.distance),weight:Number(w.distance)});
+    }
+    const valid=factors.filter(x=>Number.isFinite(x.value)&&Number.isFinite(x.weight)&&x.weight>0);
+    const total=valid.reduce((a,x)=>a+x.weight,0);
+    const base=total?valid.reduce((a,x)=>a+x.value*x.weight,0)/total:Number(h?.score)||65;
+    const quality=Number(h?.quality);
+    const qualityFactor=clamp(Number.isFinite(quality)?quality/100:1,.55,1);
+    const targetGoing=String(document.getElementById('going')?.value||'').normalize('NFKC').trim();
+    const goingRows=sameSurfaceRows.filter(r=>String(r?.going||'').normalize('NFKC').trim()===targetGoing&&Number(r?.rank)>0);
+    const goingAdj=goingRows.length?clamp(5-goingRows.reduce((a,r)=>a+Number(r.rank),0)/goingRows.length,-4,4):0;
+    return clamp(base*qualityFactor+memory.bonus+goingAdj+paceAdj,0,100);
+  }
+
   function winAiShares(rows,includeJockey=true){
     const scores=rows.map(h=>{
       const src=horseSource(h);
@@ -159,7 +247,7 @@
       let jockeyAdj=0;
       const jockey=fullHistoryJockeyScore(src);
       if(includeJockey&&Number(src?.jockeyFullHistorySamplesV1)>0)jockeyAdj=(jockey-65)*.10;
-      const base=Number(h?.score);
+      const base=winProbabilityBase(h,src,paceAdj);
       const score=clamp((Number.isFinite(base)?base:65)+paceAdj+goingAdj+jockeyAdj,0,100);
       if(includeJockey){
         h.winAiScoreV337=tenth(score);
@@ -261,9 +349,13 @@
       {value:h?.placeModelGoing,valid:Number(samples.going)>0}
     ].filter(x=>x.valid&&Number.isFinite(Number(x.value)));
     const sourceAxes=axisRows.map(x=>Number(x.value));
-    const balance=sourceAxes.length
+    const recentBalance=sourceAxes.length
       ? sourceAxes.reduce((s,v)=>s+v,0)/sourceAxes.length*.60+Math.min(...sourceAxes)*.40
       : 65;
+    const memoryProfile=conditionMemoryProfile(src,history);
+    const memoryWeight=memoryProfile.count?Math.min(.65,(memoryProfile.count/(memoryProfile.count+5))*.65):0;
+    const balance=recentBalance*(1-memoryWeight)+memoryProfile.score*memoryWeight;
+    const balanceAvailable=sourceAxes.length>0||memoryProfile.count>0;
     const closing=Number.isFinite(+h?.placeModelLast3f)?+h.placeModelLast3f:((+h?.closingSamples||0)>0&&Number.isFinite(+h.last3f)?+h.last3f:65);
     const closingAvailable=Number(samples.closing)>0||(+h?.closingSamples||0)>0;
     const jockey=fullHistoryJockeyScore(src);
@@ -288,7 +380,7 @@
     const factors=[
       {name:'近走',value:recentV,weight:.40,valid:count>0},
       {name:'安定度',value:stableV,weight:.35,valid:count>=2},
-      {name:'コース・距離・馬場',value:balanceV,weight:.10,valid:sourceAxes.length>0},
+      {name:'コース・距離・馬場',value:balanceV,weight:.10,valid:balanceAvailable},
       {name:'上がり',value:closingV,weight:.05,valid:closingAvailable},
       {name:'騎手相性',value:jockeyV,weight:.10,valid:includeJockey&&jockeyAvailable}
     ].filter(x=>x.valid);
